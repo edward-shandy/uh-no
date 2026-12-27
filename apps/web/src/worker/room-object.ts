@@ -1,0 +1,200 @@
+import type { RandomState } from '@uh-no/rules';
+import { DurableObject } from 'cloudflare:workers';
+import {
+  CLOSE, PING, PONG, parseClientMessage,
+  type HeckleKind, type RoomError, type ServerMessage,
+} from '../shared/protocol.ts';
+import {
+  addPlayer, createRoom, findByToken, heckleError, isConcerned, nextDeadline, pause, playAction, resume, startRound, tick, viewFor,
+  type Connected, type Room, type RoomResult,
+} from './room.ts';
+
+/** Ganti kalau bentuk Room berubah, supaya room lama dianggap tidak ada. */
+const ROOM_KEY = 'room-v2';
+/** Kapan orang terakhir pergi. Tidak ada kalau masih ada yang tersambung. */
+const EMPTY_SINCE_KEY = 'emptySince';
+/** Client mengirim ping tiap 15 detik, tapi browser bisa menahannya sampai 1 menit di tab yang tidak dibuka. */
+const SILENT_LIMIT_MS = 90_000;
+const SWEEP_MS = 60_000;
+const EMPTY_ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+
+interface Attachment {
+  /** null sampai pemain mengirim join. */
+  playerId: string | null;
+  openedAt: number;
+}
+
+/** Satu room = satu Durable Object. Hanya mengurus koneksi, jadwal, dan penyimpanan; logikanya di room.ts. */
+export class RoomObject extends DurableObject {
+  // Object bisa ditidurkan di antara pesan, jadi state selalu dimuat dari storage.
+  private room: Room | null = this.ctx.storage.kv.get<Room>(ROOM_KEY) ?? null;
+  /** Cukup di memori: kalau hilang karena object ditidurkan, paling-paling satu gangguan lebih cepat. */
+  private readonly heckleLog = new Map<string, number>();
+
+  constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
+    super(ctx, env);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+  }
+
+  /** false kalau kodenya sudah dipakai. */
+  async create(code: string): Promise<boolean> {
+    if (this.room) return false;
+    this.save(createRoom(code));
+    await this.schedule();
+    return true;
+  }
+
+  override fetch(): Response {
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ playerId: null, openedAt: Date.now() } satisfies Attachment);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  override async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    // Baru ditolak di sini, bukan di fetch(): menutup sebelum tersambung membuat client tidak menerima alasannya.
+    if (!this.room) return reject(socket, 'room-not-found', CLOSE.roomNotFound);
+    const message = parseClientMessage(raw);
+    if (!message) return send(socket, { type: 'error', error: 'bad-message' });
+
+    const { playerId } = attachmentOf(socket);
+    if (message.type === 'join') {
+      if (playerId === null) await this.join(socket, this.room, message.name, message.token);
+      return;
+    }
+    if (playerId === null) return send(socket, { type: 'error', error: 'not-joined' });
+    if (message.type === 'start') {
+      await this.update(socket, startRound(this.room, playerId, this.connected(), newSeed, Date.now()));
+    } else if (message.type === 'heckle') {
+      this.heckle(socket, this.room, playerId, message.kind);
+    } else {
+      await this.update(socket, playAction(this.room, playerId, message.action, Date.now()));
+    }
+  }
+
+  override async webSocketClose(): Promise<void> {
+    await this.connectionsChanged();
+  }
+
+  override async webSocketError(): Promise<void> {
+    await this.connectionsChanged();
+  }
+
+  /** Satu alarm untuk tiga hal: waktu permainan yang tiba, bersih-bersih koneksi mati, dan menghapus room kosong. */
+  override async alarm(): Promise<void> {
+    if (!this.room) return;
+    const emptySince = this.ctx.storage.kv.get<number>(EMPTY_SINCE_KEY);
+    if (emptySince !== undefined && Date.now() >= emptySince + EMPTY_ROOM_TTL_MS) {
+      this.room = null;
+      return this.ctx.storage.deleteAll();
+    }
+    this.closeSilentSockets();
+    if (this.connected().size > 0) this.save(tick(this.room, Date.now(), newSeed));
+    await this.connectionsChanged();
+  }
+
+  private async join(socket: WebSocket, room: Room, name: string, token: string | undefined): Promise<void> {
+    let player = findByToken(room, token);
+    if (player) {
+      for (const other of this.ctx.getWebSockets()) {
+        if (attachmentOf(other).playerId === player.id) other.close(CLOSE.replaced, 'replaced');
+      }
+    } else {
+      const identity = { id: crypto.randomUUID(), token: crypto.randomUUID(), name };
+      const result = addPlayer(room, identity, this.connected());
+      if (!result.ok) return reject(socket, result.error, CLOSE.roomFull);
+      this.save(result.room);
+      player = result.room.players.at(-1)!;
+    }
+    socket.serializeAttachment({ ...attachmentOf(socket), playerId: player.id });
+    send(socket, { type: 'joined', playerId: player.id, token: player.token });
+    await this.connectionsChanged();
+  }
+
+  private heckle(socket: WebSocket, room: Room, playerId: string, kind: HeckleKind): void {
+    const now = Date.now();
+    const error = heckleError(room, playerId, this.heckleLog, now);
+    if (error) return send(socket, { type: 'error', error });
+    this.heckleLog.set(playerId, now);
+    for (const other of this.ctx.getWebSockets()) {
+      if (attachmentOf(other).playerId !== null) send(other, { type: 'heckle', kind, playerId });
+    }
+  }
+
+  private async update(socket: WebSocket, result: RoomResult): Promise<void> {
+    if (!result.ok) return send(socket, { type: 'error', error: result.error });
+    const before = this.room!;
+    this.save(result.room);
+    this.broadcast((playerId) => isConcerned(before, result.room, playerId));
+    await this.schedule();
+  }
+
+  private async connectionsChanged(): Promise<void> {
+    if (!this.room) return;
+    const now = Date.now();
+    this.save(this.connected().size === 0 ? pause(this.room, now) : resume(this.room, now));
+    this.broadcast();
+    await this.schedule();
+  }
+
+  private async schedule(): Promise<void> {
+    const { kv } = this.ctx.storage;
+    const now = Date.now();
+    if (this.connected().size > 0) {
+      kv.delete(EMPTY_SINCE_KEY);
+      return this.ctx.storage.setAlarm((this.room && nextDeadline(this.room)) ?? now + SWEEP_MS);
+    }
+    const emptySince = kv.get<number>(EMPTY_SINCE_KEY) ?? now;
+    kv.put(EMPTY_SINCE_KEY, emptySince);
+    await this.ctx.storage.setAlarm(emptySince + EMPTY_ROOM_TTL_MS);
+  }
+
+  /** HP yang kehilangan sinyal sering tidak sempat menutup koneksinya, jadi dianggap pergi kalau lama diam. */
+  private closeSilentSockets(): void {
+    for (const socket of this.ctx.getWebSockets()) {
+      const lastPing = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0;
+      const lastSeen = Math.max(lastPing, attachmentOf(socket).openedAt);
+      if (Date.now() - lastSeen > SILENT_LIMIT_MS) socket.close(1001, 'silent');
+    }
+  }
+
+  private save(room: Room): void {
+    if (room === this.room) return;
+    this.room = room;
+    this.ctx.storage.kv.put(ROOM_KEY, room);
+  }
+
+  private broadcast(isAudience: (playerId: string) => boolean = () => true): void {
+    if (!this.room) return;
+    const connected = this.connected();
+    const now = Date.now();
+    for (const socket of this.ctx.getWebSockets()) {
+      const { playerId } = attachmentOf(socket);
+      if (playerId === null || !isAudience(playerId)) continue;
+      send(socket, { type: 'state', view: viewFor(this.room, playerId, connected, now) });
+    }
+  }
+
+  private connected(): Connected {
+    const open = this.ctx.getWebSockets().filter((socket) => socket.readyState === WebSocket.OPEN);
+    return new Set(open.map((socket) => attachmentOf(socket).playerId).filter((id) => id !== null));
+  }
+}
+
+function newSeed(): RandomState {
+  const [a, b, c, d] = crypto.getRandomValues(new Uint32Array(4));
+  return [a!, b!, c!, d!];
+}
+
+function attachmentOf(socket: WebSocket): Attachment {
+  return socket.deserializeAttachment() as Attachment;
+}
+
+function send(socket: WebSocket, message: ServerMessage): void {
+  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+}
+
+function reject(socket: WebSocket, error: RoomError, code: number): void {
+  send(socket, { type: 'error', error });
+  socket.close(code, error);
+}
