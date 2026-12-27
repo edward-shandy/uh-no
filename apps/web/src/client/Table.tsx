@@ -2,11 +2,12 @@ import { ADVANCE_PER_TABLE, COLORS, MAX_PLAYERS, isWild, type Card } from '@uh-n
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TARGET_SCORE, type ClientMessage, type GameView, type PlayerAction, type RoomView, type TournamentView } from '../shared/protocol.ts';
 import { Board } from './board/Board.tsx';
-import { CardFace } from './CardFace.tsx';
+import { BUBBLE } from './cardArt.ts';
 import { EmoteBubble, EmoteButton } from './emote/emotes.tsx';
+import { Hand } from './hand/Hand.tsx';
 import { HeckleButtons } from './heckle/HeckleButtons.tsx';
 import { HeckleOverlay } from './heckle/HeckleOverlay.tsx';
-import { IngredientIcon } from './icons.tsx';
+import { ColorIcon } from './icons.tsx';
 import { RoomBots } from './Lobby.tsx';
 import { StartButton, seatCounts } from './StartButton.tsx';
 import { Standings } from './Tournament.tsx';
@@ -58,7 +59,7 @@ export function Table({ view, game, receivedAt, heckle, heckleReadyAt, send, too
   }
 
   return (
-    <main className={`table ${isMyTurn ? 'my-turn' : ''} ${canJumpIn ? 'jump-in' : ''}`}>
+    <main className={`table ${game.activeColor} ${isMyTurn ? 'my-turn' : ''} ${canJumpIn ? 'jump-in' : ''}`}>
       {tournament?.roundMsLeft != null && (
         <p className="round">
           <strong>{tournament.stage === 'final' ? 'Final' : `Meja ${tournament.yourTable! + 1}`}</strong>
@@ -92,16 +93,15 @@ export function Table({ view, game, receivedAt, heckle, heckleReadyAt, send, too
             <EmoteBubble playerId={view.youId} />
             <h2>{isMyTurn ? 'Giliranmu!' : canJumpIn ? 'Kartumu sama, rebut!' : `Giliran ${nameOf(game.turnId)}`}</h2>
             {options.pass && <button className="button" onClick={() => onAct({ type: 'pass' })}>Simpan kartu</button>}
-            {options.ready && <button className="button shout" onClick={() => onAct({ type: 'ready' })}>Siap!</button>}
           </div>
-          <div className={`hand ${game.hand.length > 10 ? 'crowded' : ''}`}>
-            {sortHand(game.hand).map((card) => (
-              <button key={card.id} className="hand-card" aria-label={cardName(card)}
-                disabled={!options.play.includes(card.id)} onClick={() => playCard(card)}>
-                <CardFace card={card} />
+          <Hand cards={sortHand(game.hand)} playable={options.play} onPlay={playCard}>
+            {options.ready && (
+              <button className="shout-bubble" onClick={() => onAct({ type: 'ready' })}>
+                <svg viewBox="-4 -1 108 104" aria-hidden="true"><path d={BUBBLE} /></svg>
+                <span>Uh No!</span>
               </button>
-            ))}
-          </div>
+            )}
+          </Hand>
         </section>
       ) : (
         <section className="mine spectator" aria-label="Penonton">
@@ -189,7 +189,7 @@ function ColorPicker({ card, onPick, onCancel }: {
       <div className="picker-colors">
         {COLORS.map((color) => (
           <button key={color} className={`picker-color ${color}`} onClick={() => onPick(color)}>
-            <IngredientIcon color={color} /> {COLOR_NAMES[color]}
+            <ColorIcon color={color} /> {COLOR_NAMES[color]}
           </button>
         ))}
       </div>

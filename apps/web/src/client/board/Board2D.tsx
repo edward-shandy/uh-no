@@ -1,5 +1,5 @@
-import { CardFace } from '../CardFace.tsx';
-import { IngredientIcon } from '../icons.tsx';
+import { CardBack, CardFace } from '../CardFace.tsx';
+import { ColorIcon } from '../icons.tsx';
 import { COLOR_NAMES, cardName } from '../text.ts';
 import { OpponentTag, opponentClass, opponentsOf, type BoardProps } from './OpponentTag.tsx';
 
@@ -23,7 +23,7 @@ export function Board2D({ view, game, onAct }: BoardProps) {
       {!game.result && (
         <section className="center" aria-label="Meja">
           <button className="pile" disabled={!game.options.draw} onClick={() => onAct({ type: 'draw' })}>
-            <span className="card back" aria-hidden="true"><span className="card-symbol">!</span></span>
+            <CardBack />
             <span>Ambil kartu</span>
           </button>
           <div className="pile">
@@ -31,7 +31,7 @@ export function Board2D({ view, game, onAct }: BoardProps) {
               <CardFace card={game.topCard} />
             </div>
             <span className={`color-tag ${game.activeColor}`}>
-              <IngredientIcon color={game.activeColor} /> {COLOR_NAMES[game.activeColor]}
+              <ColorIcon color={game.activeColor} /> {COLOR_NAMES[game.activeColor]}
             </span>
           </div>
         </section>

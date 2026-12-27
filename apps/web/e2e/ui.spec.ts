@@ -1,5 +1,6 @@
 import { devices, expect, test, type Browser, type Page } from '@playwright/test';
 import { RawPlayer } from './client.ts';
+import { tapCard } from './hand.ts';
 
 const { defaultBrowserType: _, ...phone } = devices['iPhone SE (3rd gen)'];
 
@@ -18,16 +19,20 @@ async function openPhone(browser: Browser, path: string): Promise<Page> {
 
 async function startGame(browser: Browser, names: string[]): Promise<Page[]> {
   const host = await openPhone(browser, '/');
+  await host.getByText('Bikin room').click();
   await host.getByLabel('Namamu').fill(names[0]!);
   await host.getByRole('button', { name: 'Bikin room baru' }).click();
   await expect(host).toHaveURL(/\/[A-Z]{4}$/);
   const code = new URL(host.url()).pathname.slice(1);
 
-  // Yang kedua mengetik kode di halaman awal, sisanya lewat link.
+  // Yang kedua mengetik kode, sisanya lewat link.
   const guests = await Promise.all(names.slice(1).map(async (name, i) => {
     const page = await openPhone(browser, i === 0 ? '/' : `/${code}`);
+    if (i === 0) {
+      await page.getByText('Gabung').click();
+      await page.getByLabel('Kode room').fill(code.toLowerCase());
+    }
     await page.getByLabel('Namamu').fill(name);
-    if (i === 0) await page.getByLabel('Kode room').fill(code.toLowerCase());
     await page.getByRole('button', { name: 'Gabung' }).click();
     return page;
   }));
@@ -41,9 +46,9 @@ async function startGame(browser: Browser, names: string[]): Promise<Page[]> {
 async function takeTurn(page: Page): Promise<void> {
   const playable = page.locator('.hand-card:enabled');
   if ((await playable.count()) > 0) {
-    await playable.first().click();
+    await tapCard(playable.first());
     const picker = page.getByRole('dialog');
-    if (await picker.isVisible()) await picker.getByRole('button', { name: 'Sayur' }).click();
+    if (await picker.isVisible()) await picker.getByRole('button', { name: 'Hijau' }).click();
     return;
   }
   await page.getByRole('button', { name: 'Ambil kartu' }).click();
@@ -67,7 +72,7 @@ test('4 orang dari HP masing-masing main sampai ada yang menang, lalu lanjut ron
         await keep.click();
         await expect(event).toContainText('menyimpan');
       }
-      const ready = page.getByRole('button', { name: 'Siap!' });
+      const ready = page.getByRole('button', { name: 'Uh No!' });
       if (await ready.isVisible()) await ready.click();
       break;
     }
@@ -80,7 +85,7 @@ test('4 orang dari HP masing-masing main sampai ada yang menang, lalu lanjut ron
 
 test('turnamen dari HP: main di meja sendiri, tunggu meja lain, final, juara', async ({ browser }) => {
   test.setTimeout(180_000);
-  const host = await openPhone(browser, '/');
+  const host = await openPhone(browser, '/bikin');
   await host.getByLabel('Namamu').fill('Ani');
   await host.getByRole('button', { name: 'Bikin room baru' }).click();
   await expect(host.getByText('kamu, host')).toBeVisible();
@@ -142,7 +147,7 @@ test('refresh di tengah game: kartu di tangan tetap sama', async ({ browser }) =
 });
 
 test('sinyal hilang tanpa pamit: tersambung lagi dengan kartu yang sama', async ({ browser }) => {
-  const page = await openPhone(browser, '/');
+  const page = await openPhone(browser, '/bikin');
   let connections = 0;
   let signalLost = false;
   await page.routeWebSocket(/\/ws$/, (socket) => {
@@ -184,7 +189,7 @@ const overlaps = (a: Box, b: Box) =>
 
 /** Satu HP asli, sisanya pemain tanpa browser. */
 async function tableOf(browser: Browser, count: number): Promise<Page> {
-  const page = await openPhone(browser, '/');
+  const page = await openPhone(browser, '/bikin');
   await page.getByLabel('Namamu').fill('Ani');
   await page.getByRole('button', { name: 'Bikin room baru' }).click();
   await expect(page.getByText('kamu, host')).toBeVisible();
@@ -235,13 +240,13 @@ test('mode 2D dengan 10 orang juga muat, dan pilihannya diingat', async ({ brows
 });
 
 test('perangkat lambat dipindah ke 2D sendiri, kecuali sengaja memilih 3D', async ({ browser }) => {
-  const page = await openPhone(browser, '/');
+  const page = await openPhone(browser, '/bikin');
   // Pura-pura hanya sanggup sekitar 14 gambar per detik.
   await page.addInitScript(() => {
     const next = requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (callback) => window.setTimeout(() => next(callback), 60);
   });
-  await page.goto('/');
+  await page.reload();
   await page.getByLabel('Namamu').fill('Ani');
   await page.getByRole('button', { name: 'Bikin room baru' }).click();
   await expect(page.getByText('kamu, host')).toBeVisible();
@@ -274,11 +279,11 @@ test('perangkat lambat dipindah ke 2D sendiri, kecuali sengaja memilih 3D', asyn
 });
 
 test('tanpa WebGL langsung memakai 2D', async ({ browser }) => {
-  const page = await openPhone(browser, '/');
+  const page = await openPhone(browser, '/bikin');
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null;
   });
-  await page.goto('/');
+  await page.reload();
   await page.getByLabel('Namamu').fill('Ani');
   await page.getByRole('button', { name: 'Bikin room baru' }).click();
   await expect(page.getByText('kamu, host')).toBeVisible();
@@ -308,7 +313,7 @@ test('penonton mengganggu meja, dan pemain tetap bisa main di baliknya', async (
 });
 
 test('suara berbunyi setelah layar disentuh, dan pilihan senyap diingat', async ({ browser }) => {
-  const page = await openPhone(browser, '/');
+  const page = await openPhone(browser, '/bikin');
   await page.addInitScript(() => {
     const original = AudioContext.prototype.createGain;
     const counter = window as unknown as { sounds: number };
@@ -318,7 +323,7 @@ test('suara berbunyi setelah layar disentuh, dan pilihan senyap diingat', async 
       return original.call(this);
     };
   });
-  await page.goto('/');
+  await page.reload();
   await page.getByLabel('Namamu').fill('Ani');
   await page.getByRole('button', { name: 'Bikin room baru' }).click();
   await expect(page.getByText('kamu, host')).toBeVisible();
@@ -364,7 +369,7 @@ test('reaksi muncul di layar teman, di sebelah pengirimnya', async ({ browser })
 });
 
 test('dua orang dan bot: bot jalan sendiri, dan main otomatis bisa dinyalakan lalu dimatikan', async ({ browser }) => {
-  const host = await openPhone(browser, '/');
+  const host = await openPhone(browser, '/bikin');
   await host.getByLabel('Namamu').fill('Ani');
   await host.getByRole('button', { name: 'Bikin room baru' }).click();
   for (const count of ['1', '2']) {

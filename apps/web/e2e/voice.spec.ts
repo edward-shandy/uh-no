@@ -10,7 +10,7 @@ test.afterEach(async ({ browser }) => {
 async function join(browser: Browser, name: string, code?: string, { mic = true } = {}): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   if (!mic) await page.addInitScript(() => (navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error('Ditolak'))));
-  await page.goto(code ? `/${code}` : '/');
+  await page.goto(code ? `/${code}` : '/bikin');
   await page.getByLabel('Namamu').fill(name);
   await page.getByRole('button', { name: code ? 'Gabung' : 'Bikin room baru' }).click();
   await expect(page.locator('.players')).toContainText(name);

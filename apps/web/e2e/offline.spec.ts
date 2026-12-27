@@ -1,4 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test';
+import { tapCard, visiblePart } from './hand.ts';
 
 const { defaultBrowserType: _, ...phone } = devices['iPhone SE (3rd gen)'];
 test.use(phone);
@@ -9,11 +10,11 @@ const over = (page: Page) => page.getByRole('heading', { name: /(menang|juara)!$
 async function step(page: Page): Promise<void> {
   const quick = { timeout: 700 };
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click(quick).catch(() => {});
-  if (await page.getByRole('button', { name: 'Siap!' }).isVisible()) return click('Siap!');
+  if (await page.getByRole('button', { name: 'Uh No!' }).isVisible()) return click('Uh No!');
   if (!(await page.getByRole('heading', { name: 'Giliranmu!' }).isVisible())) return page.waitForTimeout(60);
   if (await page.locator('.hand-card:enabled').count()) {
-    await page.locator('.hand-card:enabled').first().click(quick).catch(() => {});
-    if (await page.getByRole('dialog').isVisible()) await page.getByRole('dialog').getByRole('button', { name: 'Sayur' }).click(quick).catch(() => {});
+    await tapCard(page.locator('.hand-card:enabled').first(), quick).catch(() => {});
+    if (await page.getByRole('dialog').isVisible()) await page.getByRole('dialog').getByRole('button', { name: 'Hijau' }).click(quick).catch(() => {});
     return;
   }
   await click((await page.getByRole('button', { name: 'Simpan kartu' }).isVisible()) ? 'Simpan kartu' : 'Ambil kartu');
@@ -28,7 +29,10 @@ test('tanpa internet: buka dari alamat biasa, main lawan bot sampai tamat, dan l
 
   await context.setOffline(true);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Main lawan bot' }).click();
+  const pictures = page.locator('.door img');
+  await expect(pictures).toHaveCount(4);
+  await expect.poll(() => pictures.evaluateAll((all) => all.every((image) => (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  await page.getByText('Lawan bot').click();
   await page.getByRole('radio', { name: 'Mudah' }).click();
   await page.getByRole('button', { name: 'Kurangi bot' }).click();
   await page.getByRole('button', { name: 'Mulai lawan 2 bot' }).click();
@@ -50,7 +54,8 @@ test('tanpa internet: buka dari alamat biasa, main lawan bot sampai tamat, dan l
 
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: 'Ke halaman awal' }).click();
-  await page.getByRole('button', { name: 'Lanjut lawan bot' }).click();
+  await page.getByText('Lanjutkan game yang tadi').click();
+  await expect(page).toHaveURL('/bot');
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: 'Ulang dari awal' }).click();
   await expect(page.getByRole('heading', { name: 'Main lawan bot' })).toBeVisible();
@@ -61,6 +66,7 @@ test('tanpa internet: bikin room memberi tahu bahwa bot tetap bisa', async ({ pa
   await page.goto('/');
   await page.evaluate(async () => void (await navigator.serviceWorker.ready));
   await context.setOffline(true);
+  await page.goto('/bikin');
   await page.getByLabel('Namamu').fill('Ani');
   await page.getByRole('button', { name: 'Bikin room baru' }).click();
   await expect(page.getByRole('alert')).toContainText('main lawan bot dulu');
@@ -78,6 +84,42 @@ test('meja lawan 9 bot dan main otomatis muat di HP kecil', async ({ page }) => 
   await expect(page.getByRole('button', { name: 'Aku balik' })).toBeInViewport({ ratio: 1 });
   await expect(page.locator('.hand-card').first()).toBeInViewport({ ratio: 1 });
 });
+
+test('20 kartu di HP kecil: semua angkanya terlihat, dan yang bisa dibuang gampang disentuh', async ({ page }) => {
+  await page.goto('/bot');
+  await page.getByRole('button', { name: 'Mulai lawan 3 bot' }).click();
+  await expect(page.locator('.hand-card')).toHaveCount(7);
+  await page.evaluate(() => {
+    const key = 'uh-no:local-v1';
+    const room = JSON.parse(localStorage.getItem(key)!);
+    const { players, drawPile } = room.tables[0].game;
+    players[0].hand.push(...drawPile.splice(-13));
+    // Ditulis lagi saat halaman ditutup, supaya tidak keduluan simpanan game yang sedang jalan.
+    addEventListener('pagehide', () => localStorage.setItem(key, JSON.stringify(room)));
+  });
+  await page.reload();
+  const cards = page.locator('.hand-card');
+  await expect(cards).toHaveCount(20);
+  for (const card of await cards.all()) {
+    const { area } = (await visiblePart(card))!;
+    expect(area, (await card.getAttribute('aria-label'))!).toBeGreaterThan((await card.isEnabled()) ? 900 : 500);
+  }
+});
+
+for (const graphics of ['high', '2d']) {
+  test(`HP miring dengan grafik ${graphics}: semua kartu di tangan terlihat, tanpa perlu menggeser layar`, async ({ page }) => {
+    await page.setViewportSize({ width: 667, height: 375 });
+    await page.addInitScript((value) => localStorage.setItem('uh-no:graphics', value), graphics);
+    await page.goto('/bot');
+    await page.getByRole('button', { name: 'Mulai lawan 3 bot' }).click();
+    const cards = page.locator('.hand-card');
+    await expect(cards).toHaveCount(7);
+    for (const card of await cards.all()) expect((await visiblePart(card))!.area).toBeGreaterThan(900);
+    await expect(page.getByRole('button', { name: 'Ambil kartu' })).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.mine h2')).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBe(0);
+  });
+}
 
 test('jam perangkat yang sedang dikoreksi tidak membuat bot berhenti', async ({ page }) => {
   // Jam yang melambat membuat timer berbunyi sedikit sebelum waktunya menurut Date.now().

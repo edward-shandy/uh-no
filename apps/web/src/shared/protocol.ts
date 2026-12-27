@@ -28,7 +28,7 @@ export type ClientMessage =
   | { type: 'rtc'; to: number; data: object };
 
 /** Hanya tampilan dan suara di layar semua orang; tidak pernah mengubah permainan. */
-export const HECKLE_KINDS = ['tomato', 'smoke', 'pan'] as const;
+export const HECKLE_KINDS = ['tomato', 'smoke', 'horn'] as const;
 export type HeckleKind = (typeof HECKLE_KINDS)[number];
 
 export const EMOTE_KINDS = ['laugh', 'cry', 'angry', 'shock', 'clap', 'fire'] as const;

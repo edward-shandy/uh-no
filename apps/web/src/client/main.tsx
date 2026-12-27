@@ -1,5 +1,6 @@
 import '@fontsource-variable/bricolage-grotesque';
 import './styles.css';
+import './start/start.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';

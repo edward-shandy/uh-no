@@ -26,7 +26,7 @@ function playGame(levels: BotLevel[], seed: number, check?: (state: GameState, l
     if (!result.ok) throw new Error(`${level}: ${result.error}`);
     state = result.state;
     if (state.winnerId !== null) return state.winnerId;
-    // Semua ingat menekan "Siap!", supaya yang diukur hanya pilihan kartunya.
+    // Semua ingat menekan "Uh No!", supaya yang diukur hanya pilihan kartunya.
     for (const player of state.players) {
       const ready = applyAction(state, { type: 'ready', playerId: player.id });
       if (ready.ok) state = ready.state;

@@ -103,12 +103,12 @@ describe('efek kartu', () => {
     expect(handSize(state, 'a')).toBe(3);
   });
 
-  test('Kompor Mati: pemain berikutnya dilewati', () => {
+  test('Skip: pemain berikutnya dilewati', () => {
     const card = act('skip', 'red');
     expect(turnOf(run(table({ a: [card, ...filler()], b: filler(), c: filler() }), play('a', card)))).toBe('c');
   });
 
-  test('Putar Meja: arah berbalik, dan berbalik lagi', () => {
+  test('Reverse: arah berbalik, dan berbalik lagi', () => {
     const first = act('reverse', 'red');
     const second = act('reverse', 'blue');
     let state = table({ a: [first, ...filler()], b: filler(), c: [second, ...filler()] });
@@ -118,19 +118,19 @@ describe('efek kartu', () => {
     expect(turnOf(state)).toBe('a');
   });
 
-  test('berdua: Putar Meja melewati lawan', () => {
+  test('berdua: Reverse melewati lawan', () => {
     const card = act('reverse', 'red');
     expect(turnOf(run(table({ a: [card, ...filler()], b: filler() }), play('a', card)))).toBe('a');
   });
 
-  test('Tambah Pesanan: ambil 2 dan dilewati', () => {
+  test('+2: ambil 2 dan dilewati', () => {
     const card = act('draw2', 'red');
     const state = run(table({ a: [card, ...filler()], b: filler(), c: filler() }), play('a', card));
     expect(handSize(state, 'b')).toBe(5);
     expect(turnOf(state)).toBe('c');
   });
 
-  test('Tambah Pesanan mengikuti arah yang terbalik', () => {
+  test('+2 mengikuti arah yang terbalik', () => {
     const card = act('draw2', 'red');
     const state = run(
       table({ a: [card, ...filler()], b: filler(), c: filler(), d: filler() }, { direction: -1 }),
@@ -140,14 +140,14 @@ describe('efek kartu', () => {
     expect(turnOf(state)).toBe('c');
   });
 
-  test('Koki Pilih: ganti warna tanpa melewati siapa pun', () => {
+  test('Wild: ganti warna tanpa melewati siapa pun', () => {
     const card = wild();
     const state = run(table({ a: [card, ...filler()], b: filler(), c: filler() }), play('a', card, 'blue'));
     expect(state.activeColor).toBe('blue');
     expect(turnOf(state)).toBe('b');
   });
 
-  test('Kompor Meledak: ganti warna, ambil 4, dan dilewati', () => {
+  test('+4: ganti warna, ambil 4, dan dilewati', () => {
     const card = wild('wild4');
     const state = run(table({ a: [card, ...filler()], b: filler(), c: filler() }), play('a', card, 'green'));
     expect(state.activeColor).toBe('green');
@@ -290,7 +290,7 @@ describe('nomor giliran', () => {
   });
 });
 
-describe('Siap!', () => {
+describe('Uh No!', () => {
   const card = num('red', 1);
   const oneLeft = () => run(table({ a: [card, num('blue', 2)], b: filler(), c: filler() }), play('a', card));
 
@@ -300,12 +300,12 @@ describe('Siap!', () => {
     expect(turnOf(state)).toBe('b');
   });
 
-  test('sudah Siap: tidak bisa ditangkap', () => {
+  test('sudah teriak: tidak bisa ditangkap', () => {
     const state = run(oneLeft(), { type: 'ready', playerId: 'a' });
     expect(errorOf(state, { type: 'catch', playerId: 'b', targetId: 'a' })).toBe('cannot-catch');
   });
 
-  test('status Siap hangus kalau kartunya bertambah', () => {
+  test('teriakan hangus kalau kartunya bertambah', () => {
     const attack = act('draw2', 'red');
     const start = table({ a: [num('blue', 2)], b: filler(), c: [attack, ...filler()] }, { turn: 2 });
     const state = run(start, { type: 'ready', playerId: 'a' }, play('c', attack));

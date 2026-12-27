@@ -6,27 +6,28 @@ interface Props {
   submitLabel: string;
   busy?: boolean;
   onSubmit: (name: string) => void;
+  /** Kolom lain, di atas nama. */
   children?: ReactNode;
 }
 
 export function NameForm({ submitLabel, busy = false, onSubmit, children }: Props) {
   const [name, setName] = useState(lastName);
-  const cleaned = cleanName(name);
   return (
     <form
       className="form"
       onSubmit={(event) => {
         event.preventDefault();
+        const cleaned = cleanName(name);
         if (cleaned) onSubmit(cleaned);
       }}
     >
+      {children}
       <label>
         Namamu
         <input value={name} onChange={(event) => setName(event.target.value)} maxLength={MAX_NAME_LENGTH}
-          autoComplete="nickname" required />
+          autoComplete="nickname" required pattern=".*\S.*" title="Isi namamu dulu" />
       </label>
-      {children}
-      <button className="button primary" disabled={busy || !cleaned}>{submitLabel}</button>
+      <button className="button play" disabled={busy}>{submitLabel}</button>
     </form>
   );
 }
