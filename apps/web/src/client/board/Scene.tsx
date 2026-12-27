@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DoubleSide, type Group, type InstancedMesh, type Mesh } from 'three';
 import type { GameView, RoomEvent } from '../../shared/protocol.ts';
+import { stepDown } from '../graphics.ts';
 import { cardTexture, cssColor } from './cardTexture.ts';
 import { AVATAR_TOP, DISCARD, DRAW_PILE, alongEdge, type BoardLayout, type Point } from './layout.ts';
 import {
@@ -16,7 +17,6 @@ interface Props {
   game: GameView;
   event: RoomEvent | null;
   opponents: Opponent[];
-  onSlow: () => void;
 }
 
 const FLIGHT_MS = 420;
@@ -29,7 +29,7 @@ const BODY_COLORS = [
   '#3f7f93', '#b0563f', '#6b5b95', '#5e8c4a', '#c98a2b', '#8a4a6d', '#4a6fa5', '#7d6b52', '#2f7d6b', '#a34a4a',
 ];
 
-export function Scene({ layout, game, event, opponents, onSlow }: Props) {
+export function Scene({ layout, game, event, opponents }: Props) {
   /** Dari mana kartu datang atau ke mana perginya; pemilik layar ada di depan meja. */
   const handOf = (playerId: string): Point => {
     const seat = layout.seats[opponents.findIndex((opponent) => opponent.id === playerId)];
@@ -41,7 +41,7 @@ export function Scene({ layout, game, event, opponents, onSlow }: Props) {
   return (
     <>
       <CameraRig layout={layout} />
-      <SpeedCheck onSlow={onSlow} />
+      <SpeedCheck />
       <hemisphereLight args={['#ffffff', '#9db3aa', 2.2]} />
       <directionalLight position={[3, 8, 4]} intensity={1.6} />
 
@@ -74,13 +74,13 @@ function CameraRig({ layout }: { layout: BoardLayout }) {
 const SAMPLE_FRAMES = 40;
 /** Sekitar 22 fps. Mode hemat baterai iPhone membatasi 30 fps, dan itu masih dianggap lancar. */
 const SLOW_FRAME_MS = 45;
+/** Sekitar 11 fps: turun satu tingkat tidak akan cukup. */
+const VERY_SLOW_FRAME_MS = 90;
 
-/** Kalau animasinya tersendat: turunkan resolusi dulu, kalau masih berat baru lapor. */
-function SpeedCheck({ onSlow }: { onSlow: () => void }) {
-  const setDpr = useThree((state) => state.setDpr);
+/** Ukur kelancaran animasi, dan turunkan grafiknya kalau tersendat. */
+function SpeedCheck() {
   const last = useRef(0);
   const samples = useRef<number[]>([]);
-  const lowered = useRef(false);
   useFrame(() => {
     const now = performance.now();
     const gap = now - last.current;
@@ -91,10 +91,7 @@ function SpeedCheck({ onSlow }: { onSlow: () => void }) {
     if (samples.current.length < SAMPLE_FRAMES) return;
     const median = samples.current.toSorted((a, b) => a - b)[SAMPLE_FRAMES / 2]!;
     samples.current = [];
-    if (median < SLOW_FRAME_MS) return;
-    if (lowered.current) return onSlow();
-    lowered.current = true;
-    setDpr(1);
+    if (median >= SLOW_FRAME_MS) stepDown(median >= VERY_SLOW_FRAME_MS);
   });
   return null;
 }

@@ -1,21 +1,32 @@
 import {
   MAX_PLAYERS, MIN_PLAYERS, applyAction, createGame, endRound, finalists, legalActions, roundPoints, splitIntoTables,
   standings, timeoutTurn,
-  type Action, type GameState, type RandomState,
+  type Action, type BotLevel, type GameState, type RandomState,
 } from '@uh-no/rules';
+import { BOT_NAMES } from '../shared/bot-names.ts';
 import {
-  FINAL_DELAY_MS, HECKLE_COOLDOWN_MS, HECKLE_GAP_MS, MAX_ROOM_PLAYERS, ROUND_MS, TARGET_SCORE, TURN_MS,
+  EMOTE_GAP_MS, FINAL_DELAY_MS, HECKLE_COOLDOWN_MS, HECKLE_GAP_MS, MAX_ROOM_PLAYERS, MISSES_TO_AUTO, ROUND_MS, TARGET_SCORE, TURN_MS,
+  seatedBots,
   type GameView, type PlayerAction, type RoomError, type RoomEvent, type RoomView, type TournamentView,
 } from '../shared/protocol.ts';
+import { decide, planMoves, type Driver, type Plan } from './bots.ts';
 
-/** Logika room tanpa jaringan, supaya gampang dites. Semua fungsi mengembalikan room baru. */
+/**
+ * Logika room tanpa jaringan, jadi dipakai server maupun browser saat main lawan bot tanpa internet.
+ * Semua fungsi mengembalikan room baru.
+ */
 
 export interface RoomPlayer {
   readonly id: string;
-  /** Rahasia: siapa pun yang punya token ini bisa main sebagai pemain ini. */
-  readonly token: string;
+  /** Rahasia: siapa pun yang punya token ini bisa main sebagai pemain ini. null untuk bot. */
+  readonly token: string | null;
   readonly name: string;
   readonly score: number;
+  readonly bot: BotLevel | null;
+  /** Main otomatis: digerakkan server sampai pemainnya kembali. */
+  readonly auto: boolean;
+  /** Giliran yang terlewat berturut-turut. */
+  readonly missed: number;
 }
 
 /** Satu permainan yang sedang atau sudah selesai. */
@@ -24,10 +35,14 @@ export interface Table {
   readonly event: RoomEvent;
   /** Batas waktu giliran ini. null kalau rondenya selesai. */
   readonly turnEndsAt: number | null;
+  /** Yang akan dilakukan bot dan pemain otomatis di meja ini. */
+  readonly plans: readonly Plan[];
 }
 
 export interface Room {
   readonly code: string;
+  /** false saat main sendiri lawan bot: giliran tidak dibatasi waktu. */
+  readonly timed: boolean;
   /** Urutan masuk. Pemain yang terputus tetap ada supaya bisa kembali. */
   readonly players: readonly RoomPlayer[];
   readonly roundsStarted: number;
@@ -49,9 +64,9 @@ export type Connected = ReadonlySet<string>;
 export type NewSeed = () => RandomState;
 export type RoomResult = { ok: true; room: Room } | { ok: false; error: RoomError };
 
-export function createRoom(code: string): Room {
+export function createRoom(code: string, timed = true): Room {
   return {
-    code, players: [], roundsStarted: 0, stage: 'single', tables: [], roundEndsAt: null, finalStartsAt: null, pausedAt: null,
+    code, timed, players: [], roundsStarted: 0, stage: 'single', tables: [], roundEndsAt: null, finalStartsAt: null, pausedAt: null,
   };
 }
 
@@ -65,22 +80,37 @@ export function addPlayer(
   connected: Connected,
 ): RoomResult {
   let players = room.players;
-  if (players.length >= MAX_ROOM_PLAYERS) {
+  if (players.filter((player) => player.bot === null).length >= MAX_ROOM_PLAYERS) {
     // Room penuh: kursi orang yang sudah pergi dan tidak sedang main boleh dipakai.
     const playing = isRoundRunning(room) ? room.tables.flatMap((table) => table.game.players) : [];
-    const gone = players.find(({ id }) => !connected.has(id) && !playing.some((player) => player.id === id));
+    const gone = players.find(({ id, bot }) => bot === null && !connected.has(id) && !playing.some((player) => player.id === id));
     if (!gone) return { ok: false, error: 'room-full' };
     players = players.filter((player) => player !== gone);
   }
-  const player = { ...identity, name: uniqueName(identity.name, players), score: 0 };
+  const player = { ...identity, name: uniqueName(identity.name, players), score: 0, bot: null, auto: false, missed: 0 };
   return { ok: true, room: { ...room, players: [...players, player] } };
 }
 
-/** Sampai 10 orang main di satu meja; lebih dari itu jadi turnamen. */
+/** Atur jumlah bot. Bot yang tetap ada mempertahankan skornya. */
+export function setBots(room: Room, playerId: string, count: number, level: BotLevel, connected: Connected): RoomResult {
+  if (hostId(room, connected) !== playerId) return { ok: false, error: 'not-host' };
+  if (isRoundRunning(room)) return { ok: false, error: 'round-in-progress' };
+  const players: RoomPlayer[] = room.players.filter((player) => player.bot === null);
+  for (const [i, name] of BOT_NAMES.slice(0, count).entries()) {
+    const id = `bot-${i + 1}`;
+    const score = room.players.find((player) => player.id === id)?.score ?? 0;
+    players.push({ id, token: null, name: uniqueName(name, players), score, bot: level, auto: false, missed: 0 });
+  }
+  return { ok: true, room: { ...room, players } };
+}
+
+/** Sampai 10 orang main di satu meja, dan bot mengisi sisanya; lebih dari itu jadi turnamen tanpa bot. */
 export function startRound(room: Room, playerId: string, connected: Connected, newSeed: NewSeed, now: number): RoomResult {
   if (hostId(room, connected) !== playerId) return { ok: false, error: 'not-host' };
   if (isRoundRunning(room)) return { ok: false, error: 'round-in-progress' };
-  const present = room.players.filter((player) => connected.has(player.id)).map((player) => player.id);
+  const people = room.players.filter((player) => connected.has(player.id));
+  const bots = room.players.filter((player) => player.bot !== null);
+  const present = [...people, ...bots.slice(0, seatedBots(people.length, bots.length))].map((player) => player.id);
   if (present.length < MIN_PLAYERS) return { ok: false, error: 'not-enough-players' };
 
   const isTournament = present.length > MAX_PLAYERS;
@@ -92,26 +122,26 @@ export function startRound(room: Room, playerId: string, connected: Connected, n
   const isNewMatch = championId(room) !== null;
   return {
     ok: true,
-    room: {
+    room: replan({
       ...room,
-      players: isNewMatch ? room.players.map((player) => ({ ...player, score: 0 })) : room.players,
+      players: room.players.map((player) => ({ ...player, auto: false, missed: 0, score: isNewMatch ? 0 : player.score })),
       roundsStarted: room.roundsStarted + 1,
       stage: isTournament ? 'heats' : 'single',
       tables: openTables(room, seatings, newSeed, now),
       roundEndsAt: isTournament ? now + ROUND_MS : null,
       finalStartsAt: null,
-    },
+    }, now),
   };
 }
 
 function startFinal(room: Room, newSeed: NewSeed, now: number): Room {
-  return {
+  return replan({
     ...room,
     stage: 'final',
     tables: openTables(room, [finalists(room.tables.map((table) => table.game))], newSeed, now),
     roundEndsAt: now + ROUND_MS,
     finalStartsAt: null,
-  };
+  }, now);
 }
 
 function openTables(room: Room, seatings: string[][], newSeed: NewSeed, now: number): Table[] {
@@ -119,11 +149,18 @@ function openTables(room: Room, seatings: string[][], newSeed: NewSeed, now: num
   return seatings.map((seats) => ({
     game: createGame(seats, newSeed()),
     event: { seq, kind: 'start', playerId: seats[0]!, drew: [] },
-    turnEndsAt: now + TURN_MS,
+    turnEndsAt: room.timed ? now + TURN_MS : null,
+    plans: [],
   }));
 }
 
+/** Aksi dari pemainnya sendiri. Kalau tadinya main otomatis, ia dianggap sudah kembali. */
 export function playAction(room: Room, playerId: string, action: PlayerAction, now: number): RoomResult {
+  const result = perform(room, playerId, action, now);
+  return result.ok ? { ok: true, room: setAuto(result.room, playerId, false, now) } : result;
+}
+
+function perform(room: Room, playerId: string, action: PlayerAction, now: number): RoomResult {
   const index = tableIndexOf(room, playerId);
   const table = room.tables[index ?? 0];
   if (!table) return { ok: false, error: 'no-game' };
@@ -142,46 +179,88 @@ export function playAction(room: Room, playerId: string, action: PlayerAction, n
     ...(action.type === 'catch' && { targetId: action.targetId }),
     drew: cardsDrawn(before, game),
   };
-  const tables = room.tables.with(index ?? 0, { game, event, turnEndsAt: turnDeadline(table, game, now) });
   // Skor sampai 500 hanya untuk main satu meja.
   const points = room.stage === 'single' ? roundPoints(game) : 0;
   const players = points === 0 ? room.players : room.players.map((player) =>
     player.id === game.winnerId ? { ...player, score: player.score + points } : player,
   );
-  return { ok: true, room: finishStage({ ...room, players, tables }, now) };
+  return { ok: true, room: advance({ ...room, players }, index ?? 0, game, event, now) };
+}
+
+/** Main otomatis dinyalakan atau dimatikan. */
+export function setAuto(room: Room, playerId: string, on: boolean, now: number): Room {
+  const player = room.players.find((candidate) => candidate.id === playerId);
+  if (!player || player.bot !== null || (player.auto === on && player.missed === 0)) return room;
+  const players = room.players.map((other) => (other === player ? { ...other, auto: on, missed: 0 } : other));
+  return replan({ ...room, players }, now);
 }
 
 /** Jalankan semua yang waktunya sudah tiba. Mengembalikan room yang sama kalau belum ada. */
-export function tick(room: Room, now: number, newSeed: NewSeed): Room {
+export function tick(room: Room, now: number, newSeed: NewSeed, connected: Connected): Room {
   if (room.pausedAt !== null) return room;
   if (room.finalStartsAt !== null && now >= room.finalStartsAt) return startFinal(room, newSeed, now);
-  const timeUp = room.roundEndsAt !== null && now >= room.roundEndsAt;
-  const tables = room.tables.map((table) => (timeUp ? endTable(table) : expireTurn(table, now)));
-  return tables.every((table, i) => table === room.tables[i]) ? room : finishStage({ ...room, tables }, now);
+  if (room.roundEndsAt !== null && now >= room.roundEndsAt) return finishStage({ ...room, tables: room.tables.map(endTable) }, now);
+  return room.tables.reduce((current, _, index) => tickTable(current, index, now, connected), room);
+}
+
+function tickTable(room: Room, index: number, now: number, connected: Connected): Room {
+  const table = room.tables[index]!;
+  if (table.turnEndsAt !== null && now >= table.turnEndsAt) return expireTurn(room, index, now, connected);
+  const [plan] = table.plans.filter(({ at }) => now >= at).toSorted((a, b) => a.at - b.at);
+  if (!plan) return room;
+  const action = decide(table.game, plan, driverOf(room, plan.playerId)!.level, table.event.seq);
+  const result = action && perform(room, plan.playerId, action, now);
+  if (result?.ok) return result.room;
+  // Rencana yang ternyata tidak bisa dijalankan dibuang, supaya tidak dicoba terus-menerus.
+  return { ...room, tables: room.tables.with(index, { ...table, plans: table.plans.filter((other) => other !== plan) }) };
 }
 
 /** Kapan `tick` perlu dipanggil lagi. */
 export function nextDeadline(room: Room): number | null {
-  const deadlines = [room.roundEndsAt, room.finalStartsAt, ...room.tables.map((table) => table.turnEndsAt)];
+  const deadlines = [room.roundEndsAt, room.finalStartsAt, ...room.tables.flatMap((table) => [table.turnEndsAt, ...table.plans.map((plan) => plan.at)])];
   const times = deadlines.filter((time) => time !== null);
   return room.pausedAt !== null || times.length === 0 ? null : Math.min(...times);
 }
 
-function expireTurn(table: Table, now: number): Table {
-  if (table.turnEndsAt === null || now < table.turnEndsAt) return table;
+/** Yang terputus langsung dimainkan otomatis mulai giliran berikutnya; yang masih tersambung setelah dua kali terlewat. */
+function expireTurn(room: Room, index: number, now: number, connected: Connected): Room {
+  const table = room.tables[index]!;
   const before = table.game;
   const game = timeoutTurn(before);
-  const event: RoomEvent = {
-    seq: table.event.seq + 1,
-    kind: 'timeout',
-    playerId: before.players[before.turn]!.id,
-    drew: cardsDrawn(before, game),
-  };
-  return { game, event, turnEndsAt: turnDeadline(table, game, now) };
+  const { id } = before.players[before.turn]!;
+  const players = room.players.map((player) => {
+    if (player.id !== id) return player;
+    const missed = player.missed + 1;
+    return { ...player, missed, auto: player.auto || missed >= MISSES_TO_AUTO || !connected.has(id) };
+  });
+  const event: RoomEvent = { seq: table.event.seq + 1, kind: 'timeout', playerId: id, drew: cardsDrawn(before, game) };
+  return advance({ ...room, players }, index, game, event, now);
+}
+
+function advance(room: Room, index: number, game: GameState, event: RoomEvent, now: number): Room {
+  const table = room.tables[index]!;
+  const next: Table = { ...table, game, event, turnEndsAt: turnDeadline(room, table, game, now) };
+  return replan(finishStage({ ...room, tables: room.tables.with(index, next) }, now), now);
+}
+
+/** Perbarui rencana bot dan pemain otomatis. Dipanggil tiap kali meja atau pemainnya berubah. */
+function replan(room: Room, now: number): Room {
+  const tables = room.tables.map((table) => {
+    const plans = planMoves(table.game, (id) => driverOf(room, id), table.plans, table.event.seq, now);
+    const same = plans.length === table.plans.length && plans.every((plan, i) => plan === table.plans[i]);
+    return same ? table : { ...table, plans };
+  });
+  return { ...room, tables };
+}
+
+function driverOf(room: Room, playerId: string): Driver | null {
+  const player = room.players.find((candidate) => candidate.id === playerId);
+  if (player?.bot) return { level: player.bot, onlyOwnTurn: false };
+  return player?.auto ? { level: 'normal', onlyOwnTurn: true } : null;
 }
 
 function endTable(table: Table): Table {
-  return isRunning(table) ? { ...table, game: endRound(table.game), turnEndsAt: null } : table;
+  return isRunning(table) ? { ...table, game: endRound(table.game), turnEndsAt: null, plans: [] } : table;
 }
 
 /** Kalau semua meja turnamen selesai: jadwalkan final, atau turnamennya tamat. */
@@ -201,15 +280,19 @@ export function resume(room: Room, now: number): Room {
   const gap = now - room.pausedAt;
   return {
     ...room,
-    tables: room.tables.map((table) => (isRunning(table) ? { ...table, turnEndsAt: now + TURN_MS } : table)),
+    tables: room.tables.map((table) => (isRunning(table) ? {
+      ...table,
+      turnEndsAt: room.timed ? now + TURN_MS : null,
+      plans: table.plans.map((plan) => ({ ...plan, at: plan.at + gap })),
+    } : table)),
     roundEndsAt: room.roundEndsAt && room.roundEndsAt + gap,
     finalStartsAt: room.finalStartsAt && room.finalStartsAt + gap,
     pausedAt: null,
   };
 }
 
-function turnDeadline(table: Table, game: GameState, now: number): number | null {
-  if (game.winnerId !== null) return null;
+function turnDeadline(room: Room, table: Table, game: GameState, now: number): number | null {
+  if (game.winnerId !== null || !room.timed) return null;
   return game.turnNumber === table.game.turnNumber ? table.turnEndsAt : now + TURN_MS;
 }
 
@@ -220,14 +303,19 @@ function cardsDrawn(before: GameState, after: GameState): RoomEvent['drew'] {
   });
 }
 
+/** Nomor tiap pemain yang sedang ikut obrolan suara. */
+export type Voices = ReadonlyMap<string, number>;
+
 /** Yang boleh dilihat satu pemain. Satu-satunya jalan keluar data room ke client. */
-export function viewFor(room: Room, playerId: string, connected: Connected, now: number): RoomView {
+export function viewFor(room: Room, playerId: string, connected: Connected, now: number, voices: Voices = new Map()): RoomView {
   const table = tableSeenBy(room, playerId);
   return {
     code: room.code,
     youId: playerId,
     hostId: hostId(room, connected),
-    players: room.players.map(({ id, name, score }) => ({ id, name, score, connected: connected.has(id) })),
+    players: room.players.map(({ id, name, score, bot, auto }) => ({
+      id, name, score, bot, auto, connected: bot !== null || connected.has(id), voice: voices.get(id) ?? null,
+    })),
     championId: championId(room),
     game: table && gameViewFor(table.game, playerId, msLeft(table.turnEndsAt, now)),
     tournament: tournamentViewFor(room, playerId, now),
@@ -245,6 +333,16 @@ export function heckleError(room: Room, playerId: string, log: HeckleLog, now: n
   const mine = log.get(playerId) ?? -Infinity;
   const latest = Math.max(-Infinity, ...log.values());
   return now - mine < HECKLE_COOLDOWN_MS || now - latest < HECKLE_GAP_MS ? 'too-soon' : null;
+}
+
+/** Reaksi hanya untuk yang duduk di meja yang sedang dilihatnya. null berarti boleh. */
+export function emoteError(room: Room, playerId: string, lastAt: number | undefined, now: number): RoomError | null {
+  if (tableIndexOf(room, playerId) === null) return 'cannot-emote';
+  return lastAt !== undefined && now - lastAt < EMOTE_GAP_MS ? 'too-soon' : null;
+}
+
+export function seesSameTable(room: Room, playerId: string, otherId: string): boolean {
+  return tableSeenBy(room, playerId) === tableSeenBy(room, otherId);
 }
 
 /** Pemain yang mejanya masih jalan tidak perlu dikabari soal meja lain. */

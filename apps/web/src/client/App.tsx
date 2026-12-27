@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { ROOM_CODE_PATTERN } from '../shared/protocol.ts';
 import { Home } from './Home.tsx';
+import { LocalPage } from './local/LocalPage.tsx';
 import { NameForm } from './NameForm.tsx';
 import { RoomPage } from './RoomPage.tsx';
 import { loadSession, saveSession } from './session.ts';
 
-/** Alamatnya cuma dua: / dan /KODE. */
+const BOT_PATH = '/bot';
+
+/** Alamatnya: / untuk halaman awal, /KODE untuk room, dan /bot untuk main sendiri lawan bot. */
 export function App() {
   const [path, setPath] = useState(location.pathname);
   useEffect(() => {
@@ -18,8 +21,9 @@ export function App() {
     setPath(next);
   };
 
+  if (path === BOT_PATH) return <LocalPage onLeave={() => navigate('/')} />;
   const code = path.slice(1).toUpperCase();
-  if (!ROOM_CODE_PATTERN.test(code)) return <Home onEnter={(next) => navigate(`/${next}`)} />;
+  if (!ROOM_CODE_PATTERN.test(code)) return <Home onEnter={(next) => navigate(`/${next}`)} onPlayBots={() => navigate(BOT_PATH)} />;
   return <RoomGate key={code} code={code} onLeave={() => navigate('/')} />;
 }
 

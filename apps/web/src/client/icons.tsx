@@ -43,6 +43,17 @@ function Icon({ paths }: { paths: string[] }) {
   );
 }
 
+const UI_PATHS = {
+  menu: ['M4 7h16M4 12h16M4 17h16'],
+  smile: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z', 'M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5v.1M15 9.5v.1'],
+  mic: ['M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z', 'M6 11a6 6 0 0 0 12 0M12 17v4'],
+  micOff: ['M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z', 'M6 11a6 6 0 0 0 12 0M12 17v4', 'M4 4l16 16'],
+};
+
+export function UiIcon({ name }: { name: keyof typeof UI_PATHS }) {
+  return <Icon paths={UI_PATHS[name]} />;
+}
+
 export function IngredientIcon({ color }: { color: Color }) {
   return <Icon paths={INGREDIENT_PATHS[color]} />;
 }

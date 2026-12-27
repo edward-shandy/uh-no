@@ -1,3 +1,5 @@
+import { EmoteBubble } from '../emote/emotes.tsx';
+import { VoiceMark } from '../voice/VoiceControls.tsx';
 import type { GameView, PlayerAction, RoomView } from '../../shared/protocol.ts';
 
 export interface BoardProps {
@@ -12,6 +14,8 @@ export interface Opponent {
   cardCount: number;
   ready: boolean;
   connected: boolean;
+  auto: boolean;
+  voice: number | null;
   isTurn: boolean;
   catchable: boolean;
 }
@@ -24,6 +28,8 @@ export function opponentsOf({ view, game }: Pick<BoardProps, 'view' | 'game'>): 
     ...seat,
     name: players.get(seat.id)?.name ?? 'Pemain',
     connected: players.get(seat.id)?.connected ?? false,
+    auto: players.get(seat.id)?.auto ?? false,
+    voice: players.get(seat.id)?.voice ?? null,
     isTurn: seat.id === game.turnId && !game.result,
     catchable: game.options.catch.includes(seat.id),
   }));
@@ -36,13 +42,15 @@ export function opponentClass({ isTurn, connected }: Opponent): string {
 export function OpponentTag({ opponent, onAct }: { opponent: Opponent; onAct: BoardProps['onAct'] }) {
   return (
     <>
+      <EmoteBubble playerId={opponent.id} />
+      <VoiceMark player={opponent} />
       <span className="opponent-name">{opponent.name}</span>
       {opponent.catchable ? (
         <button className="button shout" aria-label={`Tangkap ${opponent.name}`}
           onClick={() => onAct({ type: 'catch', targetId: opponent.id })}>Kena!</button>
       ) : (
         <>
-          {!opponent.connected && <span className="hint">putus</span>}
+          {!opponent.connected ? <span className="hint">putus</span> : opponent.auto && <span className="hint">auto</span>}
           {opponent.ready && <span className="hint">Siap!</span>}
           <span className="count">{opponent.cardCount}<span className="sr-only"> kartu</span></span>
         </>
