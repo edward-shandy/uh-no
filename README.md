@@ -33,6 +33,8 @@ npm run test:e2e
 
 `test:e2e` needs Google Chrome installed.
 
+GitHub Actions runs all three on every pull request and every push to `main` (`.github/workflows/ci.yml`).
+
 ## Deployment
 
 The game runs on Cloudflare Workers and is deployed with the `cf` CLI, not Wrangler. To deploy from your own machine, sign in with `npx cf auth login`, then run:
