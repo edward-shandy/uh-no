@@ -2,12 +2,13 @@ import { Canvas } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IngredientIcon } from '../icons.tsx';
 import { COLOR_NAMES, cardName } from '../text.ts';
+import { PIXEL_RATIO, type Grade } from '../graphics.ts';
 import { FOV, computeLayout } from './layout.ts';
 import { OpponentTag, opponentClass, opponentsOf, type BoardProps } from './OpponentTag.tsx';
 import { Scene } from './Scene.tsx';
 
 /** Meja 3D, dengan nama dan tombol sebagai HTML di atasnya supaya tetap tajam, bisa disentuh, dan terbaca screen reader. */
-export function Board3D({ view, game, onAct, onSlow }: BoardProps & { onSlow: () => void }) {
+export function Board3D({ view, game, onAct, grade }: BoardProps & { grade: Exclude<Grade, '2d'> }) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   useLayoutEffect(() => {
@@ -26,9 +27,9 @@ export function Board3D({ view, game, onAct, onSlow }: BoardProps & { onSlow: ()
     <div className="board3d" ref={ref}>
       {layout && (
         <>
-          <Canvas className="board3d-canvas" aria-hidden="true" flat frameloop="demand" dpr={[1, 1.75]}
+          <Canvas className="board3d-canvas" aria-hidden="true" flat frameloop="demand" dpr={[1, PIXEL_RATIO[grade]]}
             camera={{ fov: FOV, position: [...layout.camera.position] }} gl={{ alpha: true, antialias: true }}>
-            <Scene layout={layout} game={game} event={view.event} opponents={opponents} onSlow={onSlow} />
+            <Scene layout={layout} game={game} event={view.event} opponents={opponents} />
           </Canvas>
 
           <section aria-label="Lawan">

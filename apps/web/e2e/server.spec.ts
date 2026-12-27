@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { CLOSE, HECKLE_GAP_MS, TURN_MS } from '../src/shared/protocol.ts';
+import { CLOSE, HECKLE_GAP_MS, MAX_CALL, TURN_MS } from '../src/shared/protocol.ts';
 import { RawPlayer, createRoom, nextAction } from './client.ts';
 
 async function startedRoom(count: number) {
@@ -234,4 +234,53 @@ test('room yang tidak ada dan room penuh ditolak', async () => {
   late.send({ type: 'join', name: 'Telat' });
   await late.until(() => late.closeCode !== null);
   expect(late.closeCode).toBe(CLOSE.roomFull);
+});
+
+test('obrolan suara: pesan sambungan hanya diteruskan antar yang ikut, dan dibatasi satu meja penuh', async () => {
+  const { players } = await startedRoom(12);
+  const [first, second, outsider] = players as [RawPlayer, RawPlayer, RawPlayer];
+  const voiceOf = (player: RawPlayer) => player.view.players.find(({ id }) => id === player.view.youId)!.voice;
+  const relayed = (player: RawPlayer) => player.received.filter((message) => message.type === 'rtc');
+
+  for (const player of [first, second]) {
+    player.send({ type: 'voice', on: true });
+    await player.until(() => voiceOf(player) !== null);
+    expect(player.received.find((message) => message.type === 'call')!.iceServers.length).toBeGreaterThan(0);
+  }
+  expect(voiceOf(second)).toBeGreaterThan(voiceOf(first)!);
+
+  // Orang luar tidak bisa mengirim, dan yang ikut tidak bisa mengaku sebagai nomor lain.
+  outsider.send({ type: 'rtc', to: voiceOf(second)!, data: { palsu: true } });
+  first.sendRaw(JSON.stringify({ type: 'rtc', to: voiceOf(second), from: 99, data: { attempt: 1 } }));
+  await second.until(() => relayed(second).length > 0);
+  expect(relayed(second)).toEqual([{ type: 'rtc', from: voiceOf(first), data: { attempt: 1 } }]);
+  for (const player of players.slice(2)) expect(relayed(player)).toEqual([]);
+
+  for (const player of players.slice(2, MAX_CALL)) player.send({ type: 'voice', on: true });
+  await Promise.all(players.slice(2, MAX_CALL).map((player) => player.until(() => voiceOf(player) !== null)));
+  const late = players[MAX_CALL]!;
+  expect(await late.rejected(() => late.send({ type: 'voice', on: true }))).toBe('call-full');
+
+  // Satu orang terputus: nomornya hilang, dan tempatnya bisa dipakai.
+  second.close();
+  await first.until(() => !first.view.players.some((player) => player.id === second.identity!.playerId && player.voice !== null));
+  late.send({ type: 'voice', on: true });
+  await late.until(() => voiceOf(late) !== null);
+});
+
+test('bot online: hanya host yang mengatur, kartunya tidak bocor, dan rondenya tamat sendiri', async () => {
+  const code = await createRoom();
+  const players = [await RawPlayer.join(code, 'Ani'), await RawPlayer.join(code, 'Budi')] as const;
+  const [host, guest] = players;
+  expect(await guest.rejected(() => guest.send({ type: 'bots', count: 2, level: 'hard' }))).toBe('not-host');
+  host.send({ type: 'bots', count: 2, level: 'hard' });
+  await guest.until(() => guest.view.players.length === 4);
+  host.send({ type: 'start' });
+  for (const player of players) player.autoplay();
+  await host.until(() => Boolean(host.view.game?.result), 80_000);
+  expect(host.view.game!.seats).toHaveLength(4);
+  for (const { rawReceived } of players) {
+    for (const raw of rawReceived) for (const secret of ['"plans"', '"drawPile"', '"missed"']) expect(raw).not.toContain(secret);
+  }
+  expectNoLeaks([host]);
 });

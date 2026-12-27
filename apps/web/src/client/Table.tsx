@@ -1,12 +1,14 @@
-import { ADVANCE_PER_TABLE, COLORS, isWild, type Card } from '@uh-no/rules';
-import { useEffect, useRef, useState } from 'react';
-import { TARGET_SCORE, type GameView, type HeckleKind, type PlayerAction, type RoomView, type TournamentView } from '../shared/protocol.ts';
+import { ADVANCE_PER_TABLE, COLORS, MAX_PLAYERS, isWild, type Card } from '@uh-no/rules';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { TARGET_SCORE, type ClientMessage, type GameView, type PlayerAction, type RoomView, type TournamentView } from '../shared/protocol.ts';
 import { Board } from './board/Board.tsx';
 import { CardFace } from './CardFace.tsx';
+import { EmoteBubble, EmoteButton } from './emote/emotes.tsx';
 import { HeckleButtons } from './heckle/HeckleButtons.tsx';
 import { HeckleOverlay } from './heckle/HeckleOverlay.tsx';
 import { IngredientIcon } from './icons.tsx';
-import { StartButton } from './StartButton.tsx';
+import { RoomBots } from './Lobby.tsx';
+import { StartButton, seatCounts } from './StartButton.tsx';
 import { Standings } from './Tournament.tsx';
 import { Countdown, TurnTimer } from './TurnTimer.tsx';
 import { COLOR_NAMES, cardName, describeEvent } from './text.ts';
@@ -18,9 +20,11 @@ interface Props {
   receivedAt: number;
   heckle: Heckle | null;
   heckleReadyAt: number;
-  onAct: (action: PlayerAction) => void;
-  onStart: () => void;
-  onHeckle: (kind: HeckleKind) => void;
+  send: (message: ClientMessage) => void;
+  /** Tombol suara dan menu. */
+  tools: ReactNode;
+  /** Ada orang lain di sini, jadi reaksi ada gunanya. */
+  social: boolean;
 }
 
 const KIND_ORDER: Card['kind'][] = ['number', 'skip', 'reverse', 'draw2', 'wild', 'wild4'];
@@ -32,12 +36,15 @@ function sortHand(hand: readonly Card[]): Card[] {
   return hand.toSorted((a, b) => rank(a) - rank(b));
 }
 
-export function Table({ view, game, receivedAt, heckle, heckleReadyAt, onAct, onStart, onHeckle }: Props) {
+export function Table({ view, game, receivedAt, heckle, heckleReadyAt, send, tools, social }: Props) {
   const [choosing, setChoosing] = useState<Card | null>(null);
+  const onAct = (action: PlayerAction) => send({ type: 'action', action });
+  const onStart = () => send({ type: 'start' });
   const { options } = game;
   const { tournament } = view;
   const names = new Map(view.players.map((player) => [player.id, player.name]));
   const nameOf = (id: string) => (id === view.youId ? 'Kamu' : names.get(id) ?? 'Pemain');
+  const isAuto = view.players.find((player) => player.id === view.youId)?.auto ?? false;
   const isMyTurn = game.turnId === view.youId && !game.result;
   /** Di luar giliran, kartu hanya bisa dibuang kalau persis sama dengan kartu teratas. */
   const canJumpIn = !isMyTurn && options.play.length > 0;
@@ -59,7 +66,10 @@ export function Table({ view, game, receivedAt, heckle, heckleReadyAt, onAct, on
           <Countdown endsAt={receivedAt + tournament.roundMsLeft} />
         </p>
       )}
-      <Board view={view} game={game} onAct={onAct}>
+      <Board view={view} game={game} onAct={onAct} tools={<>
+        {social && isPlaying && <EmoteButton onEmote={(kind) => send({ type: 'emote', kind })} />}
+        {tools}
+      </>}>
         <HeckleOverlay heckle={heckle} nameOf={nameOf} />
       </Board>
 
@@ -69,10 +79,17 @@ export function Table({ view, game, receivedAt, heckle, heckleReadyAt, onAct, on
       {game.result && tournament ? (
         <FinalResult view={view} tournament={tournament} winnerId={game.result.winnerId} nameOf={nameOf} onStart={onStart} />
       ) : game.result ? (
-        <Result view={view} result={game.result} nameOf={nameOf} onStart={onStart} />
+        <Result view={view} result={game.result} nameOf={nameOf} send={send} />
       ) : isPlaying ? (
         <section className="mine" aria-label="Kartumu">
+          {isAuto && (
+            <div className="auto">
+              <span>Kamu lagi main otomatis.</span>
+              <button className="button primary" onClick={() => send({ type: 'auto', on: false })}>Aku balik</button>
+            </div>
+          )}
           <div className="mine-bar">
+            <EmoteBubble playerId={view.youId} />
             <h2>{isMyTurn ? 'Giliranmu!' : canJumpIn ? 'Kartumu sama, rebut!' : `Giliran ${nameOf(game.turnId)}`}</h2>
             {options.pass && <button className="button" onClick={() => onAct({ type: 'pass' })}>Simpan kartu</button>}
             {options.ready && <button className="button shout" onClick={() => onAct({ type: 'ready' })}>Siap!</button>}
@@ -89,7 +106,7 @@ export function Table({ view, game, receivedAt, heckle, heckleReadyAt, onAct, on
       ) : (
         <section className="mine spectator" aria-label="Penonton">
           <h2>{tournament ? 'Kamu menonton final.' : 'Ronde ini sudah jalan. Kamu ikut di ronde berikutnya.'}</h2>
-          <HeckleButtons readyAt={heckleReadyAt} onHeckle={onHeckle} />
+          <HeckleButtons readyAt={heckleReadyAt} onHeckle={(kind) => send({ type: 'heckle', kind })} />
         </section>
       )}
 
@@ -107,11 +124,11 @@ export function Table({ view, game, receivedAt, heckle, heckleReadyAt, onAct, on
   );
 }
 
-function Result({ view, result, nameOf, onStart }: {
+function Result({ view, result, nameOf, send }: {
   view: RoomView;
   result: NonNullable<GameView['result']>;
   nameOf: (id: string) => string;
-  onStart: () => void;
+  send: (message: ClientMessage) => void;
 }) {
   const isHost = view.hostId === view.youId;
   const champion = view.championId;
@@ -120,7 +137,15 @@ function Result({ view, result, nameOf, onStart }: {
       <h2>{champion ? `${nameOf(champion)} juara!` : `${nameOf(result.winnerId)} menang!`}</h2>
       <p>Dapat {result.points} poin dari sisa kartu lawan. {!champion && `Juaranya yang duluan sampai ${TARGET_SCORE}.`}</p>
       {isHost ? (
-        <StartButton view={view} onStart={onStart} again={champion ? 'Main dari awal' : 'Ronde berikutnya'} />
+        <>
+          <StartButton view={view} onStart={() => send({ type: 'start' })} again={champion ? 'Main dari awal' : 'Ronde berikutnya'} />
+          {seatCounts(view).people <= MAX_PLAYERS && (
+            <details>
+              <summary>Atur bot</summary>
+              <RoomBots view={view} send={send} />
+            </details>
+          )}
+        </>
       ) : (
         <p>Menunggu host memulai ronde berikutnya.</p>
       )}

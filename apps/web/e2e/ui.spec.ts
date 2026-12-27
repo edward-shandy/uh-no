@@ -172,6 +172,12 @@ test('sinyal hilang tanpa pamit: tersambung lagi dengan kartu yang sama', async 
   await friend.until(() => friend.view.event?.kind === 'draw');
 });
 
+async function chooseGraphics(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('group', { name: 'Grafik meja' }).getByRole('radio', { name }).click();
+  await page.getByRole('button', { name: 'Tutup' }).click();
+}
+
 type Box = { x: number; y: number; width: number; height: number };
 const overlaps = (a: Box, b: Box) =>
   a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5;
@@ -218,13 +224,13 @@ for (const count of [2, 3, 5, 8, 10]) {
 
 test('mode 2D dengan 10 orang juga muat, dan pilihannya diingat', async ({ browser }) => {
   const page = await tableOf(browser, 10);
-  await page.getByRole('button', { name: 'Mode 2D' }).click();
+  await chooseGraphics(page, '2D');
   await expect(page.locator('.board3d')).toHaveCount(0);
   await expectNoOverlap(page, ['.opponent', '.pile', '.tools', '.timer', '.event', '.mine']);
   await expect(page.locator('.hand-card').last()).toBeInViewport({ ratio: 1 });
 
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Mode 3D' })).toBeVisible();
+  await expect(page.locator('.center')).toBeVisible();
   await expect(page.locator('.board3d')).toHaveCount(0);
 });
 
@@ -260,7 +266,7 @@ test('perangkat lambat dipindah ke 2D sendiri, kecuali sengaja memilih 3D', asyn
   await expect(moved).toBeVisible();
   await expect(page.locator('.board3d')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Mode 3D' }).click();
+  await chooseGraphics(page, 'Tinggi');
   await expect(page.locator('.board3d canvas')).toBeVisible();
   let steps = 0;
   await playUntil(async () => ++steps > 25);
@@ -279,7 +285,8 @@ test('tanpa WebGL langsung memakai 2D', async ({ browser }) => {
   await RawPlayer.join(new URL(page.url()).pathname.slice(1), 'Budi');
   await page.getByRole('button', { name: 'Mulai dengan 2 orang' }).click();
   await expect(page.locator('.center')).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Mode/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.getByRole('group', { name: 'Grafik meja' })).toHaveCount(0);
 });
 
 test('penonton mengganggu meja, dan pemain tetap bisa main di baliknya', async ({ browser }) => {
@@ -320,10 +327,13 @@ test('suara berbunyi setelah layar disentuh, dan pilihan senyap diingat', async 
   const sounds = () => page.evaluate(() => (window as unknown as { sounds: number }).sounds);
   await expect.poll(sounds).toBeGreaterThan(0);
 
-  const button = page.getByRole('button', { name: 'Suara' });
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  const menu = page.getByRole('button', { name: 'Menu' });
+  const button = page.getByRole('switch', { name: 'Suara' });
+  await menu.click();
+  await expect(button).toBeChecked();
   await button.click();
-  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await expect(button).not.toBeChecked();
+  await page.getByRole('button', { name: 'Tutup' }).click();
   const before = await sounds();
   await page.getByRole('button', { name: 'Ambil kartu' }).click();
   await friend.until(() => friend.view.event?.kind === 'draw');
@@ -331,9 +341,10 @@ test('suara berbunyi setelah layar disentuh, dan pilihan senyap diingat', async 
   expect(await sounds()).toBe(before);
 
   await page.reload();
-  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await menu.click();
+  await expect(button).not.toBeChecked();
   await button.click();
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await expect(button).toBeChecked();
 });
 
 test('kode room yang salah memberi tahu pemain', async ({ browser }) => {
@@ -341,4 +352,38 @@ test('kode room yang salah memberi tahu pemain', async ({ browser }) => {
   await page.getByLabel('Namamu').fill('Ani');
   await page.getByRole('button', { name: 'Gabung' }).click();
   await expect(page.getByRole('heading', { name: 'Room nggak ketemu' })).toBeVisible();
+});
+
+test('reaksi muncul di layar teman, di sebelah pengirimnya', async ({ browser }) => {
+  const [host, guest] = (await startGame(browser, ['Ani', 'Budi'])) as [Page, Page];
+  await guest.getByRole('button', { name: 'Kirim reaksi' }).click();
+  await guest.getByRole('button', { name: 'Tepuk tangan' }).click();
+  await expect(host.locator('.opponent').getByRole('img', { name: 'Tepuk tangan' })).toBeVisible();
+  await expect(guest.locator('.mine').getByRole('img', { name: 'Tepuk tangan' })).toBeVisible();
+  await expect(host.locator('.emote')).toHaveCount(0, { timeout: 4000 });
+});
+
+test('dua orang dan bot: bot jalan sendiri, dan main otomatis bisa dinyalakan lalu dimatikan', async ({ browser }) => {
+  const host = await openPhone(browser, '/');
+  await host.getByLabel('Namamu').fill('Ani');
+  await host.getByRole('button', { name: 'Bikin room baru' }).click();
+  for (const count of ['1', '2']) {
+    await host.getByRole('button', { name: 'Tambah bot' }).click();
+    await expect(host.getByRole('status', { name: 'Jumlah bot' })).toHaveText(count);
+  }
+  const friend = await RawPlayer.join(new URL(host.url()).pathname.slice(1), 'Budi');
+  friend.autoplay();
+  await host.getByRole('button', { name: 'Mulai dengan 2 orang dan 2 bot' }).click();
+  await expect(host.locator('.opponent')).toHaveCount(3);
+
+  await host.getByRole('button', { name: 'Menu' }).click();
+  await host.getByRole('switch', { name: 'Main otomatis' }).click();
+  await host.getByRole('button', { name: 'Tutup' }).click();
+  // Tanpa disentuh lagi, semua orang tetap jalan bergantian.
+  const movers = () => new Set(friend.received.flatMap((message) => (message.type === 'state' && message.view.event?.kind !== 'start' ? [message.view.event?.playerId] : [])));
+  await expect.poll(() => movers().size, { timeout: 30_000 }).toBe(4);
+  expect(friend.view.event?.kind).not.toBe('timeout');
+  await host.getByRole('button', { name: 'Aku balik' }).click();
+  await expect(host.getByText('Kamu lagi main otomatis')).toHaveCount(0);
+  await friend.until(() => friend.view.players.every((player) => !player.auto));
 });

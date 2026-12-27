@@ -23,6 +23,7 @@
 /* Meja dapur berubin */
 body {
   margin: 0;
+  touch-action: manipulation;
   background: var(--tile) linear-gradient(var(--grout) 2px, transparent 2px) 0 0 / 3.5rem 3.5rem;
   background-image: linear-gradient(var(--grout) 2px, transparent 2px), linear-gradient(90deg, var(--grout) 2px, transparent 2px);
 }
@@ -54,6 +55,7 @@ button:disabled { cursor: default; }
 
 /* Halaman awal dan lobi */
 .page {
+  position: relative;
   display: grid;
   gap: 1rem;
   align-content: center;
@@ -84,7 +86,7 @@ input {
 .room-code .hint { letter-spacing: 0; line-height: 1.5; }
 .share { display: flex; gap: 0.5rem; }
 .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 2px; border-radius: var(--radius); overflow: hidden; }
-.players li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.625rem 0.875rem; background: var(--surface); font-weight: 600; overflow-wrap: anywhere; }
+.players li { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.625rem 0.875rem; background: var(--surface); font-weight: 600; overflow-wrap: anywhere; }
 .players .away { color: var(--ink-soft); }
 
 /* Turnamen */
@@ -162,6 +164,7 @@ input {
 /* Pembungkus meja 2D atau 3D */
 .board { position: relative; display: flex; flex: 1; flex-direction: column; gap: 0.625rem; }
 .tools { position: absolute; top: -0.25rem; right: 0; z-index: 3; display: flex; gap: 0.375rem; }
+.page-tools { position: absolute; top: 0.75rem; right: 0.75rem; z-index: 3; display: flex; gap: 0.375rem; }
 .button.tool { display: grid; place-items: center; min-width: 2.25rem; min-height: 2rem; padding: 0 0.5rem; border-width: 1px; font-size: 0.8125rem; }
 .board3d { position: relative; flex: 1; min-height: 18rem; margin: 0 -0.75rem; }
 .board3d-canvas { position: absolute !important; inset: 0; }
@@ -193,6 +196,55 @@ button.spot:not(:disabled) > span { background: var(--ink); color: #fff; }
 .color-tag { display: flex; align-items: center; gap: 0.25rem; padding: 0.125rem 0.625rem 0.125rem 0.375rem; border-radius: 1rem; }
 .top-card { animation: land 180ms ease-out; }
 @keyframes land { from { translate: 0 1.5rem; rotate: -6deg; } }
+
+/* Obrolan suara dan reaksi */
+.button.voice { display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
+.button.voice.live { background: var(--green); border-color: var(--green); color: #fff; }
+.button.voice.muted, .button.voice.listening { color: var(--red); }
+.button.voice.connecting .icon { animation: blink 1s infinite alternate; }
+@keyframes blink { to { opacity: 0.3; } }
+.voice-mark { display: inline-grid; flex: none; color: var(--ink-soft); font-size: 0.6875rem; vertical-align: middle; }
+.voice-mark.talking { color: var(--green); }
+.opponent:has(.talking) { box-shadow: 0 0 0 3px var(--green); }
+.emote-picker { position: relative; }
+.emote-choices { position: absolute; top: calc(100% + 0.375rem); right: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.25rem; padding: 0.375rem; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--surface); }
+.emote-choices button { width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 0.375rem; background: none; font-size: 1.5rem; }
+.emote-choices button:hover { background: var(--tile); }
+.emote { position: absolute; bottom: 100%; left: 50%; z-index: 4; translate: -50% 0; font-size: 2.25rem; line-height: 1.1; pointer-events: none; animation: emote 2.4s both; }
+@keyframes emote { 0% { opacity: 0; scale: 0.3; } 10% { opacity: 1; scale: 1.2; } 18%, 80% { opacity: 1; scale: 1; } 100% { opacity: 0; translate: -50% -0.75rem; } }
+
+/* Bot */
+.bots { display: grid; gap: 0.75rem; }
+.stepper { display: flex; align-items: center; gap: 0.5rem; font-weight: 650; }
+.stepper > span { flex: 1; }
+.stepper output { min-width: 1.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+.stepper .button { width: 2.75rem; padding: 0; }
+.stepper .button:disabled { border-color: var(--line); color: var(--ink-soft); }
+.auto { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.25rem; font-weight: 600; }
+details summary { min-height: 2.75rem; align-content: center; cursor: pointer; font-weight: 650; }
+
+/* Menu */
+.modal { width: min(100% - 2rem, 24rem); max-height: calc(100dvh - 2rem); padding: 0; border: 0; border-radius: 1rem; background: var(--surface); color: var(--ink); }
+.modal::backdrop { background: rgb(20 48 42 / 0.55); }
+.modal-body { display: grid; gap: 0.75rem; padding: 1.25rem; }
+.switch { display: flex; align-items: center; justify-content: space-between; min-height: 2.5rem; font-weight: 650; cursor: pointer; }
+.switch .hint { display: block; }
+.switch input { appearance: none; flex: none; width: 3rem; min-height: 1.75rem; height: 1.75rem; margin: 0; padding: 0; border: 2px solid var(--ink); border-radius: 1rem; background: var(--surface); cursor: pointer; }
+.switch input::before { content: ''; display: block; width: 1.125rem; height: 1.125rem; margin: 0.1875rem; border-radius: 50%; background: var(--ink); transition: translate 120ms; }
+.switch input:checked { background: var(--green); border-color: var(--green); }
+.switch input:checked::before { translate: 1.25rem; background: #fff; }
+.segments { display: flex; margin: 0; padding: 0; border: 0; }
+.segments legend { margin-bottom: 0.375rem; padding: 0; font-weight: 650; }
+.segments label { position: relative; flex: 1 1 0; }
+.segments input { position: absolute; inset: 0; min-height: 0; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.segments span { display: grid; place-items: center; min-height: 2.75rem; padding: 0 0.25rem; border: 2px solid var(--ink); border-right-width: 0; background: var(--surface); font-size: 0.875rem; font-weight: 650; }
+.segments label:first-of-type span { border-radius: var(--radius) 0 0 var(--radius); }
+.segments label:last-of-type span { border-right-width: 2px; border-radius: 0 var(--radius) var(--radius) 0; }
+.segments input:checked + span { background: var(--ink); color: #fff; }
+.segments input:focus-visible + span { outline: 3px solid var(--shout); outline-offset: 2px; z-index: 1; }
+.help { display: grid; gap: 0.625rem; padding-left: 1.125rem; line-height: 1.4; }
+ul.help { list-style: disc; }
+ol.help { list-style: decimal; }
 
 /* Gangguan dari penonton */
 .heckles { position: absolute; inset: 0 -0.75rem; z-index: 2; overflow: hidden; pointer-events: none; }
@@ -227,7 +279,7 @@ button.spot:not(:disabled) > span { background: var(--ink); color: #fff; }
 .my-turn .mine { box-shadow: 0 0 0 3px var(--ink); }
 .jump-in .mine { box-shadow: 0 0 0 3px var(--shout); }
 .jump-in .hand-card:not(:disabled) { box-shadow: 0 0.25rem 0 var(--shout); }
-.mine-bar { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; margin-bottom: 0.5rem; }
+.mine-bar { position: relative; display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; margin-bottom: 0.5rem; }
 .mine-bar h2 { flex: 1; overflow-wrap: anywhere; }
 .hand { display: flex; flex-wrap: wrap; gap: 0.375rem; max-height: 34dvh; padding: 0.375rem 0.125rem; overflow-y: auto; }
 .hand.crowded { --card-w: 2.875rem; }

@@ -1,4 +1,5 @@
 import { ADVANCE_PER_TABLE } from '@uh-no/rules';
+import type { ReactNode } from 'react';
 import type { RoomView, TournamentView } from '../shared/protocol.ts';
 import { Countdown } from './TurnTimer.tsx';
 
@@ -6,10 +7,11 @@ interface Props {
   view: RoomView;
   tournament: TournamentView;
   receivedAt: number;
+  tools: ReactNode;
 }
 
 /** Papan babak pertama, untuk yang mejanya sudah selesai dan yang hanya menonton. */
-export function Tournament({ view, tournament, receivedAt }: Props) {
+export function Tournament({ view, tournament, receivedAt, tools }: Props) {
   const { tables, yourTable, roundMsLeft, finalMsLeft } = tournament;
   const names = new Map(view.players.map((player) => [player.id, player.name]));
   const nameOf = (id: string) => (id === view.youId ? 'Kamu' : names.get(id) ?? 'Pemain');
@@ -18,6 +20,7 @@ export function Tournament({ view, tournament, receivedAt }: Props) {
 
   return (
     <main className="page tournament">
+      <div className="page-tools">{tools}</div>
       <h1>
         {rank === null ? 'Turnamen sedang jalan'
           : rank <= ADVANCE_PER_TABLE ? 'Kamu lolos ke final!'

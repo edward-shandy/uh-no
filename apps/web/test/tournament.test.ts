@@ -4,10 +4,11 @@ import { FINAL_DELAY_MS, ROUND_MS, TURN_MS, type PlayerAction } from '../src/sha
 import {
   addPlayer, createRoom, heckleError, isConcerned, nextDeadline, pause, playAction, resume, startRound, tick, viewFor,
   type Room, type RoomResult,
-} from '../src/worker/room.ts';
+} from '../src/room/room.ts';
 
 const NOW = 1_000_000;
 const HOST = 'id-1';
+const ALL = new Set(Array.from({ length: 20 }, (_, i) => `id-${i + 1}`));
 
 /** Acak tapi bisa diulang, supaya kegagalan simulasi bisa dicari penyebabnya. */
 function randomFrom(seed: number): () => number {
@@ -86,7 +87,7 @@ describe('babak pertama', () => {
     expect(after.tables.map((table, i) => table === room.tables[i])).toEqual([true, true, false, true]);
 
     // Gilirannya habis di semua meja lain, tanpa menunggu meja 3.
-    const later = tick(after, NOW + TURN_MS, newSeed);
+    const later = tick(after, NOW + TURN_MS, newSeed, ALL);
     for (const i of [0, 1, 3]) expect(later.tables[i]!.event.kind).toBe('timeout');
   });
 
@@ -111,7 +112,7 @@ describe('babak pertama', () => {
 
   test('8 menit habis: kartu paling sedikit menang di semua meja yang belum selesai', () => {
     const { room, everyone } = started(20);
-    const ended = tick(finishTable(room, 0), NOW + ROUND_MS, newSeed);
+    const ended = tick(finishTable(room, 0), NOW + ROUND_MS, newSeed, ALL);
     expect(ended.tables.every((_, i) => !isRunning(ended, i))).toBe(true);
     for (const { game } of ended.tables) expect(game.winnerId).toBe(standings(game)[0]!.id);
     const { tournament } = viewFor(ended, HOST, everyone, NOW + ROUND_MS);
@@ -128,9 +129,9 @@ describe('final', () => {
     const { room, everyone } = started(20);
     const done = finishHeats(room);
     expect(nextDeadline(done)).toBe(NOW + FINAL_DELAY_MS);
-    expect(tick(done, NOW + FINAL_DELAY_MS - 1, newSeed)).toBe(done);
+    expect(tick(done, NOW + FINAL_DELAY_MS - 1, newSeed, ALL)).toBe(done);
 
-    const final = tick(done, NOW + FINAL_DELAY_MS, newSeed);
+    const final = tick(done, NOW + FINAL_DELAY_MS, newSeed, ALL);
     expect(final.stage).toBe('final');
     expect(final.tables).toHaveLength(1);
     const expected = done.tables.flatMap((table) => standings(table.game).slice(0, ADVANCE_PER_TABLE).map(({ id }) => id));
@@ -151,7 +152,7 @@ describe('final', () => {
 
   test('selesai sekali main, lalu host bisa mulai lagi', () => {
     const { room, everyone } = started(11);
-    const over = finishTable(tick(finishHeats(room), NOW + FINAL_DELAY_MS, newSeed), 0);
+    const over = finishTable(tick(finishHeats(room), NOW + FINAL_DELAY_MS, newSeed, ALL), 0);
     expect(nextDeadline(over)).toBeNull();
     expect(viewFor(over, HOST, everyone, NOW).game!.result!.winnerId).toBe(idsAt(over, 0)[0]);
     expect(unwrap(startRound(over, HOST, everyone, newSeed, NOW)).stage).toBe('heats');
@@ -163,7 +164,7 @@ describe('koneksi', () => {
     const { room } = started(11);
     const paused = pause(room, NOW + 60_000);
     expect(nextDeadline(paused)).toBeNull();
-    expect(tick(paused, NOW + ROUND_MS * 5, newSeed)).toBe(paused);
+    expect(tick(paused, NOW + ROUND_MS * 5, newSeed, ALL)).toBe(paused);
     const back = resume(paused, NOW + ROUND_MS * 5);
     expect(back.roundEndsAt! - NOW - ROUND_MS * 5).toBe(ROUND_MS - 60_000);
     expect(back.tables.every((table) => table.turnEndsAt === NOW + ROUND_MS * 5 + TURN_MS)).toBe(true);
@@ -219,7 +220,7 @@ function simulate(count: number, seed: number, thinkMs: number, absent: number) 
     now += thinkMs * random();
     // Pemain bertindak hanya sebelum waktunya habis; sisanya diurus tick.
     for (let deadline = nextDeadline(room); deadline !== null && deadline <= now; deadline = nextDeadline(room)) {
-      const next = tick(room, deadline, deal);
+      const next = tick(room, deadline, deal, ALL);
       if (deadline === room.roundEndsAt && room.stage !== 'single') timedOut[room.stage]++;
       room = next;
     }

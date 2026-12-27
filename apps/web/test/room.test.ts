@@ -4,7 +4,7 @@ import { HECKLE_COOLDOWN_MS, HECKLE_GAP_MS, TURN_MS, parseClientMessage, type Pl
 import {
   addPlayer, createRoom, findByToken, heckleError, pause, playAction, resume, startRound, tick, viewFor,
   type Room, type RoomResult,
-} from '../src/worker/room.ts';
+} from '../src/room/room.ts';
 
 const SEED = (): RandomState => [1, 2, 3, 4];
 const NOW = 1_000_000;
@@ -17,6 +17,7 @@ function unwrap(result: RoomResult): Room {
 }
 const errorOf = (result: RoomResult) => (result.ok ? null : result.error);
 const identity = (name: string) => ({ id: `id-${name}`, token: `token-${name}`, name });
+const ALL = new Set(NAMES.map((name) => `id-${name}`));
 const ids = (...names: string[]) => new Set(names.map((name) => `id-${name}`));
 
 function roomWith(count: number): { room: Room; everyone: Set<string> } {
@@ -132,9 +133,9 @@ describe('timer giliran', () => {
   test('waktu habis: ambil 1, giliran pindah, dan pemain berikutnya dapat waktu penuh', () => {
     const { room, everyone } = started(3);
     expect(viewFor(room, 'id-Budi', everyone, NOW + 5000).game!.turnMsLeft).toBe(TURN_MS - 5000);
-    expect(tick(room, LATE - 1, SEED)).toBe(room);
+    expect(tick(room, LATE - 1, SEED, ALL)).toBe(room);
 
-    const expired = tick(room, LATE, SEED);
+    const expired = tick(room, LATE, SEED, ALL);
     const view = viewFor(expired, 'id-Budi', everyone, LATE);
     expect(view.game!.turnId).toBe('id-Budi');
     expect(view.game!.turnMsLeft).toBe(TURN_MS);
@@ -147,20 +148,20 @@ describe('timer giliran', () => {
     const drew = unwrap(playAction(rigged, 'id-Ani', { type: 'draw' }, NOW + 9000));
     expect(gameOf(drew).turn).toBe(0);
     expect(drew.tables[0]!.turnEndsAt).toBe(LATE);
-    expect(tick(drew, LATE, SEED).tables[0]!.event).toEqual({ seq: 3, kind: 'timeout', playerId: 'id-Ani', drew: [] });
+    expect(tick(drew, LATE, SEED, ALL).tables[0]!.event).toEqual({ seq: 3, kind: 'timeout', playerId: 'id-Ani', drew: [] });
   });
 
   test('berhenti saat ronde selesai', () => {
     const won = unwrap(playAction(almostWon(started(3).room), 'id-Ani', winningPlay, NOW));
     expect(won.tables[0]!.turnEndsAt).toBeNull();
-    expect(tick(won, LATE, SEED)).toBe(won);
+    expect(tick(won, LATE, SEED, ALL)).toBe(won);
     expect(resume(won, LATE)).toBe(won);
   });
 
   test('dijeda saat semua pergi, lalu lanjut dengan waktu penuh', () => {
     const { room } = started(3);
     const paused = pause(room, NOW);
-    expect(tick(paused, LATE * 2, SEED)).toBe(paused);
+    expect(tick(paused, LATE * 2, SEED, ALL)).toBe(paused);
     const resumed = resume(paused, LATE * 2);
     expect(resumed.tables[0]!.turnEndsAt).toBe(LATE * 2 + TURN_MS);
     expect(gameOf(resumed)).toBe(gameOf(room));
