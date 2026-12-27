@@ -3,6 +3,14 @@ import { useLayoutEffect, useRef } from 'react';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
+let moving = false;
+/** Apakah gambar sebelumnya di tengah animasi. Kalau tidak, jeda sebelum gambar ini cuma meja yang diam. */
+export function wasMoving(): boolean {
+  const answer = moving;
+  moving = false;
+  return answer;
+}
+
 /**
  * Jalankan `apply(0..1)` sekali tiap `trigger` berubah. Kanvas hanya digambar ulang selama ada
  * animasi yang jalan, jadi saat meja diam HP tidak bekerja sama sekali.
@@ -33,6 +41,7 @@ export function useAnimation(
     startedAt.current ??= now;
     progress.current = Math.min(Math.max((now - startedAt.current - delay) / duration, 0), 1);
     apply(progress.current);
+    moving = true;
     invalidate();
   });
 }

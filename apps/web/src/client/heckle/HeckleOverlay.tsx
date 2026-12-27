@@ -39,15 +39,14 @@ function HeckleArt({ kind }: { kind: HeckleKind }) {
           </g>
         </svg>
       );
-    case 'pan':
+    case 'horn':
       return (
         <svg viewBox="0 0 100 100" aria-hidden="true">
-          <g fill="none" stroke="var(--ink)" strokeWidth="5" strokeLinecap="round">
-            <path d="M14 22 6 14M32 13 29 3M70 13 74 3M86 22 94 15" />
-          </g>
-          <circle cx="50" cy="48" r="30" fill="var(--wild)" />
-          <circle cx="50" cy="48" r="22" fill="#4a3f56" />
-          <rect x="44" y="74" width="12" height="26" rx="6" fill="#b9834a" />
+          <path fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" d="M70 14c8 4 13 9 17 17M78 3c9 4 15 10 19 19" />
+          <path fill="var(--red)" d="M9 85 46 27c3-5 9-5 13-1l15 15c4 4 4 10-1 13L15 91Z" />
+          <path fill="var(--yellow)" d="m31 50.5 5.5-8.7 21.7 21.7-8.7 5.5Z" />
+          <ellipse cx="62" cy="38" rx="21" ry="9" transform="rotate(45 62 38)" fill="#8f1018" />
+          <path fill="none" stroke="var(--ink)" strokeWidth="8" strokeLinecap="round" d="m7 93 6-6" />
         </svg>
       );
   }

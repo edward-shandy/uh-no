@@ -5,8 +5,8 @@ import type { BoardProps } from './OpponentTag.tsx';
 
 /** Three.js cukup besar, jadi baru diunduh saat mejanya dibuka. */
 const Board3D = lazy(async () => {
-  const [{ Board3D }, { loadCardFont }] = await Promise.all([import('./Board3D.tsx'), import('./cardTexture.ts')]);
-  await loadCardFont();
+  const [{ Board3D }, { loadTextures }] = await Promise.all([import('./Board3D.tsx'), import('./cardTexture.ts')]);
+  await loadTextures();
   return { default: Board3D };
 });
 

@@ -1,4 +1,7 @@
 import { RoomScreen } from './RoomScreen.tsx';
+import help from './start/help.webp';
+import join from './start/join.webp';
+import { Stage, Talk } from './start/Stage.tsx';
 import { END_TEXT } from './text.ts';
 import { useCues } from './useCues.ts';
 import { useRoom } from './useRoom.ts';
@@ -10,22 +13,24 @@ export function RoomPage({ code, name, onLeave }: { code: string; name: string; 
   if (ended) {
     const { title, body } = END_TEXT[ended];
     return (
-      <main className="page">
-        <h1>{title}</h1>
-        <p>{body}</p>
-        {ended === 'replaced' && (
-          <button className="button primary" onClick={() => location.reload()}>Main di sini saja</button>
-        )}
-        <button className="button" onClick={onLeave}>Ke halaman awal</button>
-      </main>
+      <Stage color="blue">
+        <Talk image={ended === 'replaced' ? join : help}>
+          <h1>{title}</h1>
+          <p>{body}</p>
+          {ended === 'replaced' && <button className="button play" onClick={() => location.reload()}>Main di sini saja</button>}
+          <button className="button" onClick={onLeave}>Ke halaman awal</button>
+        </Talk>
+      </Stage>
     );
   }
   if (!snapshot) {
     return (
-      <main className="page">
-        <p>Menyambung ke room {code}…</p>
-        <button className="button" onClick={onLeave}>Ke halaman awal</button>
-      </main>
+      <Stage color="red" tools={null}>
+        <div className="connecting">
+          <p>Menyambung ke room {code}…</p>
+          <button className="button" onClick={onLeave}>Ke halaman awal</button>
+        </div>
+      </Stage>
     );
   }
   return <RoomScreen snapshot={snapshot} {...connection} onLeave={onLeave} />;

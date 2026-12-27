@@ -16,7 +16,7 @@ export interface Plan {
 
 export interface Driver {
   readonly level: BotLevel;
-  /** Main otomatis hanya jalan di gilirannya dan menekan "Siap!"; ia tidak ikut rebutan atau menangkap. */
+  /** Main otomatis hanya jalan di gilirannya dan menekan "Uh No!"; ia tidak ikut rebutan atau menangkap. */
   readonly onlyOwnTurn: boolean;
 }
 
@@ -24,7 +24,7 @@ export interface Driver {
 const DELAYS: Record<Plan['kind'], Record<BotLevel, readonly [number, number] | null>> = {
   turn: { easy: [1000, 1900], normal: [900, 1700], hard: [800, 1500] },
   jumpIn: { easy: null, normal: [1300, 3000], hard: [800, 1600] },
-  // Selama belum menekan "Siap!", bot bisa ditangkap. Bot mudah sering telat.
+  // Selama belum menekan "Uh No!", bot bisa ditangkap. Bot mudah sering telat.
   ready: { easy: [2500, 7000], normal: [1200, 3500], hard: [700, 1600] },
   catch: { easy: [6000, 10_000], normal: [3500, 6000], hard: [2200, 3800] },
 };

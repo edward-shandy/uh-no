@@ -17,12 +17,25 @@ export interface Seat {
   label: Label;
 }
 
+/** Letak bagian meja yang berisi pemain, di dalam kanvas yang memenuhi layar. */
+export interface Frame {
+  width: number;
+  height: number;
+  left: number;
+  top: number;
+  screenWidth: number;
+  screenHeight: number;
+}
+
 export interface BoardLayout {
+  frame: Frame;
   table: { rx: number; rz: number };
   camera: { position: Point; target: Point };
   seats: Seat[];
   drawPile: { x: number; y: number };
   discard: { x: number; y: number };
+  /** Titik di atas meja yang di layar terlihat tepat di tanganmu. */
+  hand: Point;
   /** Lebar satu kartu meja di layar. */
   cardWidth: number;
 }
@@ -33,8 +46,9 @@ export const DRAW_PILE: Point = [-0.85, 0, 0.1];
 export const DISCARD: Point = [0.85, 0, 0.1];
 export const AVATAR_TOP = 1.95;
 
-const TABLE_DEPTH = 2.5;
+const TABLE_SIZE = 2.5;
 const SEAT_GAP = 0.6;
+const HAND_HEIGHT = 1;
 const LABEL_HEIGHT = 28;
 const VIEW_DIRECTION = new Vector3(0, 1.05, 1).normalize();
 
@@ -68,10 +82,12 @@ function seatFractions(count: number): number[] {
   return Array.from({ length: count }, (_, i) => inset + ((1 - 2 * inset) * i) / (count - 1));
 }
 
-export function computeLayout(seatCount: number, width: number, height: number): BoardLayout {
+export function computeLayout(seatCount: number, frame: Frame): BoardLayout {
+  const { width, height } = frame;
   const aspect = width / height;
-  const rz = TABLE_DEPTH;
-  const rx = rz * Math.min(Math.max(aspect * 0.85, 1), 2.1);
+  // Layar lebar mendapat meja lebar, layar tinggi mendapat meja panjang.
+  const rx = TABLE_SIZE * Math.min(Math.max(aspect * 0.85, 1), 2.1);
+  const rz = TABLE_SIZE * Math.min(Math.max(1.12 / aspect, 1), 1.5);
 
   const FRONT_LEFT = Math.PI * 1.13;
   const FRONT_RIGHT = -Math.PI * 0.13;
@@ -79,7 +95,8 @@ export function computeLayout(seatCount: number, width: number, height: number):
     ({ x, z }) => ({ position: [x, 0, z] as Point, facing: Math.atan2(-x, -z) }),
   );
 
-  const corners: Point[] = [[-rx, 0, rz], [rx, 0, rz], [0, 0, rz], [-rx, 0, -rz], [rx, 0, -rz]];
+  const front = rz * 0.88;
+  const corners: Point[] = [[-rx, 0, front], [rx, 0, front], [0, 0, front], [-rx, 0, -rz], [rx, 0, -rz]];
   const camera = fitCamera([...corners, ...places.flatMap(({ position: [x, , z] }) => [[x - 0.6, AVATAR_TOP + 0.15, z], [x + 0.6, AVATAR_TOP + 0.15, z]] as Point[])], aspect);
   const toScreen = ([x, y, z]: Point) => {
     const point = new Vector3(x, y, z).project(camera.camera);
@@ -88,14 +105,20 @@ export function computeLayout(seatCount: number, width: number, height: number):
 
   const labels = placeLabels(places.map(({ position: [x, , z] }) => toScreen([x, 0.05, z])), width, height);
 
+  const eye = camera.camera.position;
+  const toHand = new Vector3(0, 1 - (2 * (frame.screenHeight * 0.84 - frame.top)) / height, 0.5).unproject(camera.camera).sub(eye);
+  const hand = eye.clone().addScaledVector(toHand, (HAND_HEIGHT - eye.y) / toHand.y);
+
   const left = toScreen([DISCARD[0] - CARD.width / 2, 0, DISCARD[2]]);
   const right = toScreen([DISCARD[0] + CARD.width / 2, 0, DISCARD[2]]);
   return {
+    frame,
     table: { rx, rz },
     camera: { position: camera.camera.position.toArray(), target: camera.target.toArray() },
     seats: places.map((place, i) => ({ ...place, label: labels[i]! })),
     drawPile: toScreen(DRAW_PILE),
     discard: toScreen(DISCARD),
+    hand: hand.toArray(),
     cardWidth: right.x - left.x,
   };
 }

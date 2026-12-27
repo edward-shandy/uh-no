@@ -116,9 +116,9 @@ test('gangguan penonton sampai ke semua orang, tanpa mengubah meja', async () =>
   await Promise.all(everyone.map((player) => player.until(() => player.heckles.length === 1)));
   expect(players[1]!.heckles[0]).toEqual({ type: 'heckle', kind: 'tomato', playerId: watchers[0].view.youId });
 
-  expect(await watchers[0].rejected(() => watchers[0].send({ type: 'heckle', kind: 'pan' }))).toBe('too-soon');
-  expect(await watchers[1].rejected(() => watchers[1].send({ type: 'heckle', kind: 'pan' }))).toBe('too-soon');
-  expect(await players[0]!.rejected(() => players[0]!.send({ type: 'heckle', kind: 'pan' }))).toBe('cannot-heckle');
+  expect(await watchers[0].rejected(() => watchers[0].send({ type: 'heckle', kind: 'horn' }))).toBe('too-soon');
+  expect(await watchers[1].rejected(() => watchers[1].send({ type: 'heckle', kind: 'horn' }))).toBe('too-soon');
+  expect(await players[0]!.rejected(() => players[0]!.send({ type: 'heckle', kind: 'horn' }))).toBe('cannot-heckle');
   await new Promise((resolve) => setTimeout(resolve, HECKLE_GAP_MS));
   watchers[1].send({ type: 'heckle', kind: 'smoke' });
   await players[0]!.until(() => players[0]!.heckles.length === 2);

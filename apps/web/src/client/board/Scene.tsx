@@ -1,16 +1,17 @@
 import type { Card } from '@uh-no/rules';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { DoubleSide, type Group, type InstancedMesh, type Mesh } from 'three';
+import { BackSide, Color, DoubleSide, type Group, type InstancedMesh, type Mesh, type PerspectiveCamera } from 'three';
 import type { GameView, RoomEvent } from '../../shared/protocol.ts';
+import { LOOK_COLORS, PEOPLE } from '../avatar/looks.ts';
 import { stepDown } from '../graphics.ts';
-import { cardTexture, cssColor } from './cardTexture.ts';
+import { cardEdges, cardTexture, cssColor, wood } from './cardTexture.ts';
 import { AVATAR_TOP, DISCARD, DRAW_PILE, alongEdge, type BoardLayout, type Point } from './layout.ts';
 import {
-  arrowGeometry, bodyGeometry, cardGeometry, headGeometry, markerGeometry, scratch, stackGeometry, tableGeometry,
+  arrowGeometry, bodyGeometry, cardGeometry, fistGeometry, headGeometry, markerGeometry, scratch, stackGeometry, tableGeometry,
 } from './models.tsx';
 import type { Opponent } from './OpponentTag.tsx';
-import { easeOut, mix, useAnimation } from './useAnimation.ts';
+import { easeOut, mix, useAnimation, wasMoving } from './useAnimation.ts';
 
 interface Props {
   layout: BoardLayout;
@@ -22,18 +23,19 @@ interface Props {
 const FLIGHT_MS = 420;
 const CARD_THICKNESS = 0.008;
 const VISIBLE_DISCARDS = 4;
+/** Penonton melihat satu meja penuh sebagai lawan. */
+const MAX_OPPONENTS = 10;
 const MAX_FAN = 8;
 const MAX_DRAWN_SHOWN = 4;
 const ARROWS = 14;
-const BODY_COLORS = [
-  '#3f7f93', '#b0563f', '#6b5b95', '#5e8c4a', '#c98a2b', '#8a4a6d', '#4a6fa5', '#7d6b52', '#2f7d6b', '#a34a4a',
-];
+
+const paint = new Color();
 
 export function Scene({ layout, game, event, opponents }: Props) {
-  /** Dari mana kartu datang atau ke mana perginya; pemilik layar ada di depan meja. */
+  /** Dari mana kartu datang atau ke mana perginya. */
   const handOf = (playerId: string): Point => {
     const seat = layout.seats[opponents.findIndex((opponent) => opponent.id === playerId)];
-    if (!seat) return [0, 0.6, layout.table.rz + 1.2];
+    if (!seat) return layout.hand;
     const [x, , z] = seat.position;
     return [x * 0.85, 0.5, z * 0.85];
   };
@@ -42,17 +44,16 @@ export function Scene({ layout, game, event, opponents }: Props) {
     <>
       <CameraRig layout={layout} />
       <SpeedCheck />
-      <hemisphereLight args={['#ffffff', '#9db3aa', 2.2]} />
-      <directionalLight position={[3, 8, 4]} intensity={1.6} />
+      <Lamp layout={layout} />
+      <Floor />
 
-      <Tabletop layout={layout} direction={game.direction} color={cssColor(game.activeColor)} />
+      <Tabletop layout={layout} direction={game.direction} />
       <DrawPile count={game.drawPileCount} />
       <DiscardPile top={game.topCard} event={event} handOf={handOf} />
       {event && <DrawnCards key={event.seq} event={event} players={game.seats.map((seat) => seat.id)} handOf={handOf} />}
 
       {opponents.map((opponent, i) => (
-        <Avatar key={opponent.id} opponent={opponent} seat={layout.seats[i]!} won={game.result?.winnerId === opponent.id}
-          color={BODY_COLORS[game.seats.findIndex((seat) => seat.id === opponent.id) % BODY_COLORS.length]!} />
+        <Avatar key={opponent.id} opponent={opponent} seat={layout.seats[i]!} won={game.result?.winnerId === opponent.id} />
       ))}
       <Fans layout={layout} opponents={opponents} />
     </>
@@ -60,18 +61,49 @@ export function Scene({ layout, game, event, opponents }: Props) {
 }
 
 function CameraRig({ layout }: { layout: BoardLayout }) {
-  const camera = useThree((state) => state.camera);
+  const camera = useThree((state) => state.camera) as PerspectiveCamera;
   const invalidate = useThree((state) => state.invalidate);
   useLayoutEffect(() => {
     camera.position.set(...layout.camera.position);
     camera.lookAt(...layout.camera.target);
     camera.updateMatrixWorld();
+    // Kamera membingkai para pemain saja; sisa layar melanjutkan pemandangan yang sama.
+    const { width, height, left, top, screenWidth, screenHeight } = layout.frame;
+    camera.setViewOffset(width, height, -left, -top, screenWidth, screenHeight);
     invalidate();
   }, [camera, invalidate, layout]);
   return null;
 }
 
+/** Lampu utama ada di belakang kiri, supaya bayangan pemain dan kartu jatuh ke arahmu. */
+function Lamp({ layout }: { layout: BoardLayout }) {
+  const { rx, rz } = layout.table;
+  const reach = Math.max(rx, rz) + 2.5;
+  return (
+    <>
+      <hemisphereLight args={['#ffffff', '#a39fb0', 1.6]} />
+      <directionalLight position={[2, 4, 7]} intensity={0.9} />
+      <directionalLight position={[-4.5, 9, -3.5]} intensity={1.5} castShadow shadow-mapSize={[1024, 1024]} shadow-radius={5} shadow-bias={-0.002}
+        shadow-normalBias={0.03} shadow-camera-left={-reach} shadow-camera-right={reach} shadow-camera-top={reach} shadow-camera-bottom={-reach} />
+    </>
+  );
+}
+
+/** Lantainya sendiri tidak digambar, hanya bayangan di atasnya. Warnanya datang dari latar halaman. */
+function Floor() {
+  return (
+    <mesh rotation-x={-Math.PI / 2} position-y={-0.6} receiveShadow>
+      <planeGeometry args={[60, 60]} />
+      <shadowMaterial opacity={0.28} />
+    </mesh>
+  );
+}
+
+/** Dinilai setelah animasi sebanyak ini gambar atau selama ini, supaya perangkat yang sangat lambat tidak menunggu lama. */
 const SAMPLE_FRAMES = 40;
+const SAMPLE_MS = 3000;
+/** Jeda yang lebih panjang dihitung segini saja: bisa jadi halamannya sempat disembunyikan. */
+const MAX_GAP_MS = 500;
 /** Sekitar 22 fps. Mode hemat baterai iPhone membatasi 30 fps, dan itu masih dianggap lancar. */
 const SLOW_FRAME_MS = 45;
 /** Sekitar 11 fps: turun satu tingkat tidak akan cukup. */
@@ -83,23 +115,23 @@ function SpeedCheck() {
   const samples = useRef<number[]>([]);
   useFrame(() => {
     const now = performance.now();
-    const gap = now - last.current;
+    const gap = Math.min(now - last.current, MAX_GAP_MS);
     last.current = now;
-    // Jeda panjang berarti meja memang sedang diam, bukan lambat.
-    if (gap > 400) return;
+    if (!wasMoving()) return;
     samples.current.push(gap);
-    if (samples.current.length < SAMPLE_FRAMES) return;
-    const median = samples.current.toSorted((a, b) => a - b)[SAMPLE_FRAMES / 2]!;
+    const total = samples.current.reduce((sum, sample) => sum + sample, 0);
+    if (samples.current.length < SAMPLE_FRAMES && total < SAMPLE_MS) return;
+    const median = samples.current.toSorted((a, b) => a - b)[samples.current.length >> 1]!;
     samples.current = [];
     if (median >= SLOW_FRAME_MS) stepDown(median >= VERY_SLOW_FRAME_MS);
   });
   return null;
 }
 
-function Tabletop({ layout, direction, color }: { layout: BoardLayout; direction: 1 | -1; color: string }) {
+function Tabletop({ layout, direction }: { layout: BoardLayout; direction: 1 | -1 }) {
   const { rx, rz } = layout.table;
-  const [board, inlay] = useMemo(() => [tableGeometry(rx, rz, 0.32), tableGeometry(rx - 0.22, rz - 0.22, 0.02)], [rx, rz]);
-  useEffect(() => () => [board, inlay].forEach((geometry) => geometry.dispose()), [board, inlay]);
+  const board = useMemo(() => tableGeometry(rx, rz), [rx, rz]);
+  useEffect(() => () => board.dispose(), [board]);
 
   const arrows = useRef<InstancedMesh>(null);
   useLayoutEffect(() => {
@@ -117,10 +149,12 @@ function Tabletop({ layout, direction, color }: { layout: BoardLayout; direction
 
   return (
     <>
-      <mesh geometry={board}><meshLambertMaterial color="#b9834a" /></mesh>
-      <mesh geometry={inlay} position-y={0.02}><meshLambertMaterial color="#dcae72" /></mesh>
+      <mesh geometry={board} castShadow receiveShadow>
+        <meshLambertMaterial attach="material-0" map={wood} />
+        <meshLambertMaterial attach="material-1" color="#6b4128" />
+      </mesh>
       <instancedMesh ref={arrows} args={[arrowGeometry, undefined, ARROWS]} frustumCulled={false}>
-        <meshBasicMaterial color={color} side={DoubleSide} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.8} side={DoubleSide} />
       </instancedMesh>
     </>
   );
@@ -131,7 +165,7 @@ function DrawPile({ count }: { count: number }) {
   if (count === 0) return null;
   return (
     <group position={[DRAW_PILE[0], 0.03, DRAW_PILE[2]]}>
-      <mesh geometry={stackGeometry} scale-y={height}><meshLambertMaterial color="#e9e4ee" /></mesh>
+      <mesh geometry={stackGeometry} scale-y={height} castShadow receiveShadow><meshLambertMaterial map={cardEdges()} /></mesh>
       <mesh geometry={cardGeometry} position-y={height + 0.004} rotation-x={-Math.PI / 2}>
         <meshBasicMaterial map={cardTexture('back')} />
       </mesh>
@@ -179,7 +213,7 @@ function DiscardedCard({ card, seed, level, from }: { card: Card; seed: number; 
     ref.current!.rotation.set(-Math.PI / 2, 0, mix(tilt + 2.4, tilt, k));
   });
   return (
-    <mesh ref={ref} geometry={cardGeometry}>
+    <mesh ref={ref} geometry={cardGeometry} castShadow>
       <meshBasicMaterial map={cardTexture(card)} side={DoubleSide} />
     </mesh>
   );
@@ -205,20 +239,15 @@ function DrawnCard({ to, delay }: { to: Point; delay: number }) {
     mesh.scale.setScalar(mix(1, 0.5, k));
   });
   return (
-    <mesh ref={ref} geometry={cardGeometry} visible={false}>
+    <mesh ref={ref} geometry={cardGeometry} visible={false} castShadow>
       <meshBasicMaterial map={cardTexture('back')} side={DoubleSide} />
     </mesh>
   );
 }
 
-function Avatar({ opponent, seat, color, won }: {
-  opponent: Opponent;
-  seat: BoardLayout['seats'][number];
-  color: string;
-  won: boolean;
-}) {
+function Avatar({ opponent, seat, won }: { opponent: Opponent; seat: BoardLayout['seats'][number]; won: boolean }) {
   const ref = useRef<Group>(null);
-  const { isTurn, connected } = opponent;
+  const { isTurn, connected, look } = opponent;
   const hops = won ? 4 : isTurn ? 1 : 0;
   useAnimation(hops, { duration: won ? 1600 : 320 }, (t) => {
     ref.current!.position.y = hops && Math.abs(Math.sin(Math.PI * hops * t)) * 0.28;
@@ -226,26 +255,37 @@ function Avatar({ opponent, seat, color, won }: {
   return (
     <group position={[seat.position[0], 0, seat.position[2]]} rotation-y={seat.facing}>
       <group ref={ref}>
-        <mesh geometry={bodyGeometry}><meshLambertMaterial color={connected ? color : '#a9b5b0'} /></mesh>
-        <mesh geometry={headGeometry}>
-          <meshLambertMaterial vertexColors color={connected ? '#ffffff' : '#b4c0bb'} />
+        <mesh geometry={bodyGeometry} castShadow receiveShadow><meshLambertMaterial color={connected ? LOOK_COLORS[look.index]! : '#aeb0ba'} /></mesh>
+        <mesh geometry={headGeometry(look)} castShadow>
+          <meshLambertMaterial vertexColors color={connected ? '#ffffff' : '#b9bbc4'} />
         </mesh>
         {isTurn && (
-          <mesh geometry={markerGeometry} position-y={AVATAR_TOP}><meshBasicMaterial color={cssColor('shout')} /></mesh>
+          <group position-y={AVATAR_TOP}>
+            <mesh geometry={markerGeometry}><meshBasicMaterial color="#ffffff" /></mesh>
+            {/* Garis tepi gelap, supaya terlihat di ruangan warna apa pun. */}
+            <mesh geometry={markerGeometry} scale={1.3}><meshBasicMaterial color={cssColor('ink')} side={BackSide} /></mesh>
+          </group>
         )}
       </group>
     </group>
   );
 }
 
-/** Semua kartu di tangan lawan digambar sekaligus. */
+/** Semua kartu di tangan lawan digambar sekaligus, begitu juga tangannya. */
 function Fans({ layout, opponents }: { layout: BoardLayout; opponents: Opponent[] }) {
   const ref = useRef<InstancedMesh>(null);
+  const fists = useRef<InstancedMesh>(null);
   useLayoutEffect(() => {
     const mesh = ref.current!;
     let index = 0;
-    opponents.forEach(({ cardCount }, i) => {
+    opponents.forEach(({ cardCount, look }, i) => {
       const { position: [x, , z], facing } = layout.seats[i]!;
+      scratch.position.set(x + Math.sin(facing) * 0.64, 0.24, z + Math.cos(facing) * 0.64);
+      scratch.rotation.set(0, facing, 0);
+      scratch.scale.setScalar(1);
+      scratch.updateMatrix();
+      fists.current!.setMatrixAt(i, scratch.matrix);
+      fists.current!.setColorAt(i, paint.set(look.kind === 'bot' ? '#aab0bf' : PEOPLE[look.index]!.skin));
       const shown = Math.min(cardCount, MAX_FAN);
       for (let n = 0; n < shown; n++) {
         const spread = n - (shown - 1) / 2;
@@ -263,11 +303,19 @@ function Fans({ layout, opponents }: { layout: BoardLayout; opponents: Opponent[
     scratch.rotation.order = 'XYZ';
     mesh.count = index;
     mesh.instanceMatrix.needsUpdate = true;
+    fists.current!.count = opponents.length;
+    fists.current!.instanceMatrix.needsUpdate = true;
+    if (fists.current!.instanceColor) fists.current!.instanceColor.needsUpdate = true;
   });
   return (
-    <instancedMesh ref={ref} args={[cardGeometry, undefined, 10 * MAX_FAN]} frustumCulled={false}>
-      <meshBasicMaterial map={cardTexture('back')} side={DoubleSide} />
-    </instancedMesh>
+    <>
+      <instancedMesh ref={ref} args={[cardGeometry, undefined, MAX_OPPONENTS * MAX_FAN]} frustumCulled={false} castShadow>
+        <meshBasicMaterial map={cardTexture('back')} side={DoubleSide} />
+      </instancedMesh>
+      <instancedMesh ref={fists} args={[fistGeometry, undefined, MAX_OPPONENTS]} frustumCulled={false} castShadow>
+        <meshLambertMaterial />
+      </instancedMesh>
+    </>
   );
 }
 

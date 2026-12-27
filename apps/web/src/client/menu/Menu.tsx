@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { GRADES, chooseGraphics, supports3D, useGraphics, type Graphics } from '../graphics.ts';
 import { UiIcon } from '../icons.tsx';
 import { useMuted } from '../sound/player.ts';
-import { GRAPHICS_TEXT, HELP_TEXT, INSTALL_STEPS } from '../text.ts';
+import { Rules } from '../start/Rules.tsx';
+import { GRAPHICS_TEXT, INSTALL_STEPS } from '../text.ts';
 import type { Voice } from '../voice/voice.ts';
 import { LeaveVoiceButton } from '../voice/VoiceControls.tsx';
 import { Modal } from './Modal.tsx';
@@ -29,13 +30,13 @@ export function Menu(props: Props) {
       {page === 'menu' && <MenuBody {...props} onClose={close} onHelp={() => setPage('help')} onInstallHelp={() => setPage('install')} />}
       {page === 'help' && (
         <Modal key="help" title="Cara main" onClose={close}>
-          <ul className="help">{HELP_TEXT.map((line) => <li key={line}>{line}</li>)}</ul>
+          <Rules />
           <button className="button primary" onClick={close}>Siap main</button>
         </Modal>
       )}
       {page === 'install' && (
         <Modal key="install" title="Pasang di layar utama" onClose={close}>
-          <ol className="help">{INSTALL_STEPS[isApple() ? 'apple' : 'other'].map((line) => <li key={line}>{line}</li>)}</ol>
+          <ol className="steps">{INSTALL_STEPS[isApple() ? 'apple' : 'other'].map((line) => <li key={line}>{line}</li>)}</ol>
           <p>Setelah itu game terbuka tanpa bilah alamat, dan bisa main lawan bot tanpa internet.</p>
           <button className="button primary" onClick={close}>Mengerti</button>
         </Modal>

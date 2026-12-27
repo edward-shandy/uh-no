@@ -61,7 +61,8 @@ Voice chat works without any setup on most networks. Some mobile and office netw
 - `packages/rules`: the game rules and tournament table split in pure TypeScript, with no UI, networking, or timers. The bots' choices are in `bot.ts`. `GameState` holds every player's cards, so never send it to a client.
 - `apps/web/src/room`: the room logic (seats, turns, timers, bots), shared by the server and offline games. Its `viewFor` function is the only way data reaches a client.
 - `apps/web/src/worker`: the server. Each room is one Durable Object.
-- `apps/web/src/client`: the React UI. The 2D and 3D tables are in `board/`, voice chat in `voice/`, and offline games in `local/`. The cards in your hand are always HTML.
+- `apps/web/src/client`: the React UI. The screens outside the table are in `start/`, the 2D and 3D tables in `board/`, the cards in your hand in `hand/` (always HTML), voice chat in `voice/`, and offline games in `local/`.
+- `apps/web/art`: scripts that draw the pictures of the players, the hand, the wood, and the app icons.
 - `apps/web/src/shared`: the messages exchanged between client and server.
 
 ## Rules
@@ -74,7 +75,7 @@ These rules are not covered there, or are different on purpose:
 - You may draw even if you hold a playable card. After drawing, you may only play the card you just drew.
 - Draw Two and Wild Draw Four cannot be stacked or countered.
 - Wild Draw Four can be played at any time on your turn, just like a Wild.
-- While you have one card left and have not pressed "Siap!" (Ready!), anyone can catch you.
+- While you have one card left and have not pressed "Uh No!", anyone can catch you.
 - The effect of a player's last card is not applied; that player wins right away.
 - With two players, Reverse skips the opponent.
 - Jump-in: a card with exactly the same color and number (or action) as the top card can be played out of turn. Play continues from the player who jumped in. Wild cards cannot be used to jump in.
@@ -96,10 +97,10 @@ If 11 or more players are connected when the host starts, the round becomes a to
 
 ## Bots and offline play
 
-- "Main lawan bot" on the home page starts a game against 1–9 bots that runs entirely on the device. It has no turn timer, pauses while the page is hidden, and resumes after a refresh.
+- "Lawan bot" on the home page starts a game against 1–9 bots that runs entirely on the device. It has no turn timer, pauses while the page is hidden, and resumes after a refresh.
 - After the first visit, a service worker (`client/sw.js`, filled in by `offline-plugin.ts`) keeps the whole game on the device, so it opens without internet. It can also be installed on the home screen. The page itself is loaded from the network when possible, so new versions show up right away.
 - In an online room, the host can add bots between rounds. They fill free seats up to 10 and make room for people. Tournaments have no bots.
-- There are three levels. Bots only know what a player in their seat would know. The levels differ in card choice and in how fast bots press "Siap!", catch others, and jump in. UNO is mostly luck, so the hard bot wins only slightly more often than the normal one.
+- There are three levels. Bots only know what a player in their seat would know. The levels differ in card choice and in how fast bots press "Uh No!", catch others, and jump in. UNO is mostly luck, so the hard bot wins only slightly more often than the normal one.
 - Auto play: a bot takes over the turns of anyone who misses two in a row, loses their connection, or turns it on in the menu. "Aku balik" or playing a card takes the seat back.
 
 ## Voice chat and reactions
@@ -112,14 +113,14 @@ If 11 or more players are connected when the host starts, the round becomes a to
 ## 3D table
 
 - Built with React Three Fiber and downloaded only when a table opens. Names and buttons stay as HTML on top of the canvas.
-- The canvas redraws only while something is animating. There are no dynamic shadows; a 10-player table takes about 33 draw calls and 10,000 triangles.
+- The canvas redraws only while something is animating. A 10-player table takes about 60 draw calls and 46,000 triangles per frame, including shadows. The low level has no shadows and takes about half of that.
 - Graphics are automatic by default: if animations drop below about 22 fps, the quality goes down one level (high, medium, low, 2D), or two if it is very slow. The result is remembered for 14 days. Players who pick a level in the menu keep it.
 - The 2D table is used when WebGL 2 is missing or the 3D table fails to load.
 
 ## Sound and spectator heckles
 
 - All sounds are generated in the browser (`client/sound/synth.ts`), so there are no audio files. Browsers only allow sound after the first tap. The sound switch is in the menu, and the choice is remembered.
-- Spectators of a running table can throw a tomato, send smoke, or bang a pan. Everyone sees and hears it, but the game does not change and every button still works.
+- Spectators of a running table can throw a tomato, send smoke, or blow a trumpet. Everyone sees and hears it, but the game does not change and every button still works.
 - Each spectator can heckle once every 10 seconds, with a shared 3-second gap between heckles, so only one shows at a time.
 
 ## Timers and connections
@@ -129,15 +130,16 @@ If 11 or more players are connected when the host starts, the round becomes a to
 - If everyone leaves, the game pauses, including the tournament's 8-minute limit. Rooms left empty for 24 hours are deleted.
 - The client checks its connection every 5 seconds and reconnects on its own. The server closes connections that are silent for more than 90 seconds.
 
-## Theme
+## Look and text
 
-Names in the code are neutral, so the theme can be changed in `apps/web/src/client/text.ts` (bot names are in `apps/web/src/shared/bot-names.ts`):
+- Colors, card names, and the four-color Wild follow UNO, so anyone who knows it can start right away. The artwork is original: a speech bubble instead of UNO's oval, and a shape for every color, so cards can be told apart without seeing color.
+- All text is in `client/text.ts`, and the bot names are in `shared/bot-names.ts`.
+- `client/cardArt.ts` holds the shapes used by both the HTML cards and the 3D cards. `client/avatar/looks.json` describes the ten players and robots, for both the 3D table and the pictures.
 
-| Code | Kitchen theme (as shown in the game) | Meaning |
-| --- | --- | --- |
-| `green` / `red` / `blue` / `yellow` | Sayur / Daging / Laut / Bumbu | Vegetables / Meat / Seafood / Spices |
-| `skip` | Kompor Mati | Stove's out |
-| `reverse` | Putar Meja | Turn the table |
-| `draw2` | Tambah Pesanan | Extra order |
-| `wild` | Koki Pilih | Chef's choice |
-| `wild4` | Kompor Meledak | Stove explosion |
+The pictures are rendered with [Blender](https://www.blender.org) 5.3 and saved in the repository, so you only need it to change them. It takes about 5 minutes. Start `npm run dev`, then use the address it prints:
+
+```bash
+sh apps/web/art/render.sh http://localhost:5173/
+```
+
+If `blender` is not on your `PATH`, set `BLENDER` to its location first.

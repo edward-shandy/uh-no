@@ -9,7 +9,7 @@ export const CATCH_PENALTY = 2;
 export interface Player {
   readonly id: string;
   readonly hand: readonly Card[];
-  /** Sudah menekan "Siap!" untuk kartu terakhirnya. */
+  /** Sudah menekan "Uh No!" untuk kartu terakhirnya. */
   readonly ready: boolean;
 }
 
@@ -39,9 +39,9 @@ export type Action =
   | { type: 'draw'; playerId: string }
   /** Simpan kartu yang baru diambil dan akhiri giliran. */
   | { type: 'pass'; playerId: string }
-  /** Tombol "Siap!". Boleh di luar giliran. */
+  /** Tombol "Uh No!". Boleh di luar giliran. */
   | { type: 'ready'; playerId: string }
-  /** Tangkap lawan yang lupa "Siap!". Boleh di luar giliran. */
+  /** Tangkap lawan yang lupa "Uh No!". Boleh di luar giliran. */
   | { type: 'catch'; playerId: string; targetId: string };
 
 export type RuleError =

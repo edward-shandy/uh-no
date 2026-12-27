@@ -107,7 +107,7 @@ describe('bot di room', () => {
     }
   });
 
-  test('bot menangkap yang lupa "Siap!", tapi pemain sempat menekannya dulu', () => {
+  test('bot menangkap yang lupa "Uh No!", tapi pemain sempat menekannya dulu', () => {
     const room = start(roomWith(1, 1, 'hard'), 1);
     const played = unwrap(playAction(rig(room, 0, { [HOST]: [red(901, 1), red(902, 2)] }, red(900, 5)), HOST, { type: 'play', cardId: 901 }, NOW));
     const caught = played.tables[0]!.plans.find((plan) => plan.kind === 'catch')!;

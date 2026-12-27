@@ -50,8 +50,8 @@ const SOUNDS: Record<SoundName, { tones?: Tone[]; noises?: Noise[] }> = {
     tones: [{ from: 240, to: 60, length: 0.16, gain: 0.5 }],
   },
   smoke: { noises: [{ filter: 'highpass', from: 2500, to: 5000, length: 1.1, gain: 0.22, attack: 0.15 }] },
-  // Nada yang tidak selaras satu sama lain terdengar seperti logam.
-  pan: { tones: [0, 0.22].flatMap((at) => [410, 683, 1130, 1790].map((from, i) => ({ from, at, length: 0.5 - i * 0.08, gain: 0.2 - i * 0.03 }))) },
+  // Terompet suporter: satu tiupan pendek, lalu satu panjang.
+  horn: { tones: [{ at: 0, length: 0.16 }, { at: 0.2, length: 0.7 }].flatMap((toot) => [220, 330, 440].map((to) => ({ ...toot, type: 'sawtooth', from: to * 0.92, to, gain: 0.13 }))) },
 };
 
 const FADE_IN = 0.005;

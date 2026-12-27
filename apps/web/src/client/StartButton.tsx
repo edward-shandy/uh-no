@@ -15,5 +15,5 @@ export function StartButton({ view, onStart, again }: { view: RoomView; onStart:
     !ready ? 'Tunggu teman masuk'
     : people > MAX_PLAYERS ? `Mulai turnamen dengan ${people} orang`
     : again ?? `Mulai dengan ${people} orang${bots > 0 ? ` dan ${bots} bot` : ''}`;
-  return <button className="button primary" onClick={onStart} disabled={!ready}>{label}</button>;
+  return <button className="button play" onClick={onStart} disabled={!ready}>{label}</button>;
 }

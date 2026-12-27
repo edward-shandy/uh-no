@@ -4,20 +4,16 @@ import type { Graphics } from './graphics.ts';
 import type { EndReason } from './useRoom.ts';
 import type { VoiceState } from './voice/voice.ts';
 
-/** Semua nama tema ada di sini, kecuali nama bot (`shared/bot-names.ts`). */
-export const COLOR_NAMES: Record<Color, string> = { green: 'Sayur', red: 'Daging', blue: 'Laut', yellow: 'Bumbu' };
+/** Semua istilah kartu ada di sini. Nama bot ada di `shared/bot-names.ts`. */
+export const COLOR_NAMES: Record<Color, string> = { green: 'Hijau', red: 'Merah', blue: 'Biru', yellow: 'Kuning' };
 
 const ACTION_NAMES: Record<Exclude<Card['kind'], 'number'>, string> = {
-  skip: 'Kompor Mati',
-  reverse: 'Putar Meja',
-  draw2: 'Tambah Pesanan',
-  wild: 'Koki Pilih',
-  wild4: 'Kompor Meledak',
+  skip: 'Skip',
+  reverse: 'Reverse',
+  draw2: '+2',
+  wild: 'Wild',
+  wild4: '+4',
 };
-
-export function actionName(card: Card): string | null {
-  return card.kind === 'number' ? null : ACTION_NAMES[card.kind];
-}
 
 export function cardName(card: Card): string {
   if (card.kind === 'number') return `${COLOR_NAMES[card.color]} ${card.value}`;
@@ -42,14 +38,14 @@ export function describeEvent(event: RoomEvent, nameOf: (id: string) => string):
     case 'pass':
       return `${who} menyimpan kartunya.`;
     case 'ready':
-      return `${who} teriak “Siap!”`;
+      return `${who} teriak “Uh No!”`;
     case 'catch':
-      return `${who} menangkap ${nameOf(event.targetId ?? '')} yang lupa “Siap!”.${others}`;
+      return `${who} menangkap ${nameOf(event.targetId ?? '')} yang lupa “Uh No!”.${others}`;
   }
 }
 
-export const HECKLE_ACTIONS: Record<HeckleKind, string> = { tomato: 'Lempar tomat', smoke: 'Kasih asap', pan: 'Pukul panci' };
-export const HECKLE_EVENTS: Record<HeckleKind, string> = { tomato: 'lempar tomat!', smoke: 'bikin asap!', pan: 'pukul panci!' };
+export const HECKLE_ACTIONS: Record<HeckleKind, string> = { tomato: 'Lempar tomat', smoke: 'Kasih asap', horn: 'Tiup terompet' };
+export const HECKLE_EVENTS: Record<HeckleKind, string> = { tomato: 'lempar tomat!', smoke: 'bikin asap!', horn: 'tiup terompet!' };
 
 export const EMOTE_TEXT: Record<EmoteKind, { symbol: string; label: string }> = {
   laugh: { symbol: '😂', label: 'Ketawa' },
@@ -72,14 +68,54 @@ export const VOICE_TEXT: Record<VoiceState, { action: string; word: string }> = 
   listening: { action: 'Mikrofon tidak bisa dipakai, jadi kamu hanya mendengar. Keluar dari obrolan', word: 'Hanya mendengar' },
 };
 
-export const HELP_TEXT = [
-  'Habiskan kartumu duluan. Buang kartu yang warna, angka, atau gambarnya sama dengan kartu teratas.',
-  'Nggak ada yang cocok? Ambil 1 kartu. Kalau kartu itu cocok, boleh langsung dibuang.',
-  `${ACTION_NAMES.skip} melewati pemain berikutnya, ${ACTION_NAMES.reverse} membalik arah, dan ${ACTION_NAMES.draw2} memberinya 2 kartu.`,
-  `${ACTION_NAMES.wild} bebas pilih warna. ${ACTION_NAMES.wild4} juga, plus 4 kartu untuk pemain berikutnya.`,
-  'Tinggal 1 kartu? Cepat tekan “Siap!”. Kalau lupa, lawan bisa menekan “Kena!” dan kamu ambil 2 kartu.',
-  'Punya kartu yang persis sama dengan kartu teratas? Rebut, walau bukan giliranmu.',
-  'Pemenang ronde dapat poin dari sisa kartu lawan. Yang duluan sampai 500 jadi juara.',
+/** Yang dikatakan para bot tentang cara mainnya. */
+export const BOT_LEVEL_TALK: Record<BotLevel, string> = {
+  easy: 'Kami asal buang kartu, dan sering lupa teriak.',
+  normal: 'Kami simpan Wild buat saat genting, dan suka merebut giliran.',
+  hard: 'Kami ingat kartu yang sudah keluar, dan jarang lengah.',
+};
+
+interface Rule {
+  title: string;
+  text: string;
+  /** Contoh kartunya. */
+  cards: Card[];
+  /** Dengan balon “Uh No!” di sebelah kartunya. */
+  shout?: boolean;
+}
+
+export const RULES: Rule[] = [
+  {
+    title: 'Samakan warna atau angkanya.',
+    text: 'Buang kartu yang warna, angka, atau gambarnya sama dengan kartu teratas. Nggak ada? Ambil 1, dan kalau cocok boleh langsung dibuang.',
+    cards: [{ id: 0, kind: 'number', color: 'red', value: 7 }, { id: 1, kind: 'number', color: 'blue', value: 7 }],
+  },
+  {
+    title: 'Ganggu pemain berikutnya.',
+    text: `${ACTION_NAMES.skip} melewatinya, ${ACTION_NAMES.reverse} membalik arah, dan ${ACTION_NAMES.draw2} memberinya 2 kartu lalu melewatinya.`,
+    cards: [{ id: 0, kind: 'skip', color: 'yellow' }, { id: 1, kind: 'reverse', color: 'green' }, { id: 2, kind: 'draw2', color: 'red' }],
+  },
+  {
+    title: 'Ganti warnanya.',
+    text: `${ACTION_NAMES.wild} cocok dengan kartu apa pun, dan kamu bebas pilih warna. ${ACTION_NAMES.wild4} juga, dan pemain berikutnya ambil 4 kartu lalu dilewati.`,
+    cards: [{ id: 0, kind: 'wild' }, { id: 1, kind: 'wild4' }],
+  },
+  {
+    title: 'Tinggal 1 kartu? Teriak!',
+    text: 'Cepat tekan “Uh No!”. Kalau lupa, lawan bisa menekan “Kena!” dan kamu ambil 2 kartu.',
+    cards: [{ id: 0, kind: 'number', color: 'green', value: 3 }],
+    shout: true,
+  },
+  {
+    title: 'Rebut giliran.',
+    text: 'Punya kartu yang persis sama dengan kartu teratas? Buang langsung, walau bukan giliranmu.',
+    cards: [{ id: 0, kind: 'number', color: 'blue', value: 4 }, { id: 1, kind: 'number', color: 'blue', value: 4 }],
+  },
+  {
+    title: 'Kumpulkan 500 poin.',
+    text: 'Pemenang ronde dapat poin dari sisa kartu lawan: angka sesuai angkanya, kartu gambar 20 poin, dan kartu hitam 50 poin.',
+    cards: [{ id: 0, kind: 'number', color: 'yellow', value: 9 }, { id: 1, kind: 'skip', color: 'blue' }, { id: 2, kind: 'wild4' }],
+  },
 ];
 
 export const INSTALL_STEPS = {
