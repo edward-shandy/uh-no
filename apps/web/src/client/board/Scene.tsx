@@ -11,7 +11,7 @@ import {
   arrowGeometry, bodyGeometry, cardGeometry, fistGeometry, headGeometry, markerGeometry, scratch, stackGeometry, tableGeometry,
 } from './models.tsx';
 import type { Opponent } from './OpponentTag.tsx';
-import { easeOut, mix, useAnimation } from './useAnimation.ts';
+import { easeOut, mix, useAnimation, wasMoving } from './useAnimation.ts';
 
 interface Props {
   layout: BoardLayout;
@@ -99,7 +99,11 @@ function Floor() {
   );
 }
 
+/** Dinilai setelah animasi sebanyak ini gambar atau selama ini, supaya perangkat yang sangat lambat tidak menunggu lama. */
 const SAMPLE_FRAMES = 40;
+const SAMPLE_MS = 3000;
+/** Jeda yang lebih panjang dihitung segini saja: bisa jadi halamannya sempat disembunyikan. */
+const MAX_GAP_MS = 500;
 /** Sekitar 22 fps. Mode hemat baterai iPhone membatasi 30 fps, dan itu masih dianggap lancar. */
 const SLOW_FRAME_MS = 45;
 /** Sekitar 11 fps: turun satu tingkat tidak akan cukup. */
@@ -111,13 +115,13 @@ function SpeedCheck() {
   const samples = useRef<number[]>([]);
   useFrame(() => {
     const now = performance.now();
-    const gap = now - last.current;
+    const gap = Math.min(now - last.current, MAX_GAP_MS);
     last.current = now;
-    // Jeda panjang berarti meja memang sedang diam, bukan lambat.
-    if (gap > 400) return;
+    if (!wasMoving()) return;
     samples.current.push(gap);
-    if (samples.current.length < SAMPLE_FRAMES) return;
-    const median = samples.current.toSorted((a, b) => a - b)[SAMPLE_FRAMES / 2]!;
+    const total = samples.current.reduce((sum, sample) => sum + sample, 0);
+    if (samples.current.length < SAMPLE_FRAMES && total < SAMPLE_MS) return;
+    const median = samples.current.toSorted((a, b) => a - b)[samples.current.length >> 1]!;
     samples.current = [];
     if (median >= SLOW_FRAME_MS) stepDown(median >= VERY_SLOW_FRAME_MS);
   });

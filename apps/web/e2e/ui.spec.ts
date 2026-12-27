@@ -239,44 +239,48 @@ test('mode 2D dengan 10 orang juga muat, dan pilihannya diingat', async ({ brows
   await expect(page.locator('.board3d')).toHaveCount(0);
 });
 
-test('perangkat lambat dipindah ke 2D sendiri, kecuali sengaja memilih 3D', async ({ browser }) => {
-  const page = await openPhone(browser, '/bikin');
-  // Pura-pura hanya sanggup sekitar 14 gambar per detik.
-  await page.addInitScript(() => {
-    const next = requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (callback) => window.setTimeout(() => next(callback), 60);
-  });
-  await page.reload();
-  await page.getByLabel('Namamu').fill('Ani');
-  await page.getByRole('button', { name: 'Bikin room baru' }).click();
-  await expect(page.getByText('kamu, host')).toBeVisible();
-  const friend = await RawPlayer.join(new URL(page.url()).pathname.slice(1), 'Budi');
-  await page.getByRole('button', { name: 'Mulai dengan 2 orang' }).click();
+for (const [speed, wait] of Object.entries({ lambat: 60, 'sangat lambat': 500 })) {
+  test(`perangkat ${speed} dipindah ke 2D sendiri, kecuali sengaja memilih 3D`, async ({ browser }) => {
+    const page = await openPhone(browser, '/bikin');
+    // Pura-pura tiap gambar butuh `wait` ms lebih lama.
+    await page.addInitScript((ms) => {
+      const next = requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) => window.setTimeout(() => next(callback), ms);
+      // Tanpa ini, putaran gambar yang sudah dihentikan ikut jalan terus, dan animasinya malah jadi mulus.
+      window.cancelAnimationFrame = (id) => window.clearTimeout(id);
+    }, wait);
+    await page.reload();
+    await page.getByLabel('Namamu').fill('Ani');
+    await page.getByRole('button', { name: 'Bikin room baru' }).click();
+    await expect(page.getByText('kamu, host')).toBeVisible();
+    const friend = await RawPlayer.join(new URL(page.url()).pathname.slice(1), 'Budi');
+    await page.getByRole('button', { name: 'Mulai dengan 2 orang' }).click();
 
-  await friend.until(() => friend.view.game !== null);
+    await friend.until(() => friend.view.game !== null);
 
-  const playUntil = async (done: () => Promise<boolean>) => {
-    for (let i = 0; i < 80 && !(await done()); i++) {
-      const isMine = friend.view.game!.turnId !== friend.view.youId;
-      if (!isMine) friend.act({ type: friend.view.game!.options.pass ? 'pass' : 'draw' });
-      else {
-        const keep = page.getByRole('button', { name: 'Simpan kartu' });
-        await ((await keep.isVisible()) ? keep : page.getByRole('button', { name: 'Ambil kartu' })).click().catch(() => {});
+    const playUntil = async (done: () => Promise<boolean>) => {
+      for (let i = 0; i < 80 && !(await done()); i++) {
+        const isMine = friend.view.game!.turnId !== friend.view.youId;
+        if (!isMine) friend.act({ type: friend.view.game!.options.pass ? 'pass' : 'draw' });
+        else {
+          const keep = page.getByRole('button', { name: 'Simpan kartu' });
+          await ((await keep.isVisible()) ? keep : page.getByRole('button', { name: 'Ambil kartu' })).click().catch(() => {});
+        }
+        await page.waitForTimeout(250);
       }
-      await page.waitForTimeout(250);
-    }
-  };
-  const moved = page.getByText('dipindah ke 2D');
-  await playUntil(() => moved.isVisible());
-  await expect(moved).toBeVisible();
-  await expect(page.locator('.board3d')).toHaveCount(0);
+    };
+    const moved = page.getByText('dipindah ke 2D');
+    await playUntil(() => moved.isVisible());
+    await expect(moved).toBeVisible();
+    await expect(page.locator('.board3d')).toHaveCount(0);
 
-  await chooseGraphics(page, 'Tinggi');
-  await expect(page.locator('.board3d canvas')).toBeVisible();
-  let steps = 0;
-  await playUntil(async () => ++steps > 25);
-  await expect(page.locator('.board3d canvas')).toBeVisible();
-});
+    await chooseGraphics(page, 'Tinggi');
+    await expect(page.locator('.board3d canvas')).toBeVisible();
+    let steps = 0;
+    await playUntil(async () => ++steps > 25);
+    await expect(page.locator('.board3d canvas')).toBeVisible();
+  });
+}
 
 test('tanpa WebGL langsung memakai 2D', async ({ browser }) => {
   const page = await openPhone(browser, '/bikin');
