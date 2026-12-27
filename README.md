@@ -1,27 +1,29 @@
 # Uh No!
 
-Game kartu multiplayer di browser untuk 2–20 orang: cocokkan warna atau angka, habiskan kartumu duluan.
+A multiplayer card game in the browser for 2–20 players. Match the color or the number, and be the first to empty your hand.
 
 ## Status
 
-Tahap 6 dari 6, tinggal playtest dengan 10+ orang asli: main online di satu meja (2–10 orang) atau turnamen (11–20 orang), dengan meja 3D atau 2D, timer giliran, sambung ulang otomatis, rebutan, suara, dan gangguan dari penonton.
+All six planned stages are built; a playtest with 10+ real players is still to come. The game runs online at a single table (2–10 players) or as a tournament (11–20 players), with a 3D or 2D table, turn timers, automatic reconnection, jump-ins, sound, and spectator heckles.
 
-## Menjalankan
+The in-game text is in Indonesian.
 
-Butuh Node 22.19+ (22.x), 24, atau 26+.
+## Getting started
+
+Requires Node 22.19+ (22.x), 24, or 26+.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Supaya HP di WiFi yang sama bisa ikut, jalankan perintah ini lalu buka alamat "Network" yang muncul:
+To let phones on the same WiFi join, run this instead and open the "Network" address it prints:
 
 ```bash
 npm run dev -w apps/web -- --host
 ```
 
-## Tes
+## Tests
 
 ```bash
 npm test
@@ -29,72 +31,93 @@ npm run typecheck
 npm run test:e2e
 ```
 
-`test:e2e` butuh Google Chrome terpasang.
+`test:e2e` needs Google Chrome installed.
 
-## Struktur
+GitHub Actions runs all three on every pull request and every push to `main` (`.github/workflows/ci.yml`).
 
-- `packages/rules`: aturan main dan pembagian meja turnamen dalam TypeScript murni, tanpa UI, jaringan, atau timer. `GameState` memuat kartu semua pemain, jadi jangan dikirim ke client.
-- `apps/web/src/worker`: server. Satu room adalah satu Durable Object. Logika room ada di `room.ts`; `viewFor` di file itu satu-satunya jalan keluar data ke client.
-- `apps/web/src/client`: tampilan React. Meja 2D dan 3D ada di `board/`; kartu di tangan selalu HTML.
-- `apps/web/src/shared`: isi pesan antara client dan server.
+## Deployment
 
-## Aturan
+The game runs on Cloudflare Workers and is deployed with the `cf` CLI, not Wrangler. To deploy from your own machine, sign in with `npx cf auth login`, then run:
 
-Mengikuti [aturan UNO di wikiHow](https://id.wikihow.com/Bermain-UNO): 108 kartu, 7 kartu per orang, dan main beberapa ronde sampai ada yang mencapai 500 poin. Pemenang ronde mendapat nilai semua kartu lawan: angka sesuai angkanya, kartu aksi berwarna 20, kartu pilih warna 50.
+```bash
+npm run deploy -w apps/web
+```
 
-Yang tidak disebut di sana, atau sengaja dibuat berbeda:
+To deploy on every push with Workers Builds, use these settings under **Settings > Build**. The default `npx wrangler deploy` fails because the app is in `apps/web`, not in the repository root.
 
-- Kartu pembuka selalu kartu angka.
-- Boleh mengambil kartu walau punya kartu yang cocok. Setelah itu hanya kartu yang baru diambil yang boleh dibuang.
-- Tambah Pesanan dan Kompor Meledak tidak bisa ditumpuk atau dibalas.
-- Kompor Meledak boleh dibuang kapan saja di giliranmu, sama seperti Koki Pilih.
-- Selama sisa 1 kartu dan belum menekan "Siap!", pemain bisa ditangkap kapan saja.
-- Efek kartu terakhir tidak dijalankan; pemainnya langsung menang.
-- Kalau hanya berdua, Putar Meja melewati lawan.
-- Rebutan: kartu dengan warna dan angka (atau aksi) yang persis sama dengan kartu teratas boleh dibuang di luar giliran. Permainan lanjut dari kursi perebut. Kartu pilih warna tidak bisa dipakai merebut.
-
-## Turnamen
-
-Kalau host memulai saat ada 11 orang atau lebih yang tersambung, ronde itu jadi turnamen. Semua mejanya ada di room yang sama.
-
-| Jumlah pemain | Babak pertama | Final |
-| --- | --- | --- |
-| 11–15 | 3 meja (3–5 orang) | 6 orang |
-| 16–20 | 4 meja (4–5 orang) | 8 orang |
-
-- Pemain dibagi acak, dan 2 teratas tiap meja lolos. Final mulai sendiri 15 detik setelah meja terakhir selesai.
-- Babak pertama dan final masing-masing satu ronde, paling lama 8 menit. Waktu habis, kartu paling sedikit menang.
-- Peringkat: kartu paling sedikit, lalu total nilai kartu paling kecil (nilainya sama dengan skor biasa: aksi 20, pilih warna 50), lalu urutan duduk.
-- Meja sendiri selesai: tampil papan semua meja. Yang gugur atau datang terlambat menonton final tanpa melihat kartu siapa pun.
-- Skor sampai 500 hanya untuk main satu meja.
-
-## Meja 3D
-
-- Memakai React Three Fiber, dan baru diunduh saat meja dibuka. Nama dan tombol tetap HTML di atas kanvas.
-- Kanvas hanya digambar ulang saat ada animasi. Tidak ada bayangan dinamis; meja 10 orang butuh sekitar 33 draw call dan 10 ribu segitiga.
-- Kalau animasinya di bawah sekitar 22 fps, resolusinya diturunkan, lalu dipindah ke 2D kalau masih berat. Pemain yang memilih 3D sendiri tidak dipindahkan.
-- Tanpa WebGL 2, atau kalau 3D gagal dimuat, meja 2D dipakai.
-
-## Suara dan gangguan penonton
-
-- Semua suara dibuat langsung di browser (`client/sound/synth.ts`), jadi tidak ada file audio. Browser baru mengizinkan suara setelah layar disentuh. Tombol senyap ada di pojok meja dan pilihannya diingat.
-- Penonton meja yang sedang main bisa melempar tomat, mengirim asap, atau memukul panci. Semua orang melihat dan mendengarnya, tapi permainan tidak berubah dan tombol tetap bisa disentuh.
-- Satu penonton bisa mengganggu tiap 10 detik, dan antar gangguan dari siapa pun ada jeda 3 detik. Jadi hanya satu yang tampil dalam satu waktu.
-
-## Timer dan koneksi
-
-- Satu giliran 20 detik. Lewat dari itu, otomatis ambil 1 kartu dan giliran pindah. Kartu yang baru diambil tidak menambah waktu.
-- Pemain yang terputus tetap punya kursi dan kartunya. Gilirannya dilewati timer sampai ia kembali.
-- Kalau semua orang pergi, game dijeda, termasuk batas 8 menit turnamen. Room yang kosong 24 jam dihapus.
-- Client mengecek koneksi tiap 15 detik dan menyambung ulang sendiri. Server menutup koneksi yang diam lebih dari 90 detik.
-
-Nama di kode sengaja netral supaya tema bisa diganti lewat `apps/web/src/client/text.ts`:
-
-| Kode | Tema dapur |
+| Setting | Value |
 | --- | --- |
-| `green` / `red` / `blue` / `yellow` | Sayur / Daging / Laut / Bumbu |
-| `skip` | Kompor Mati |
-| `reverse` | Putar Meja |
-| `draw2` | Tambah Pesanan |
-| `wild` | Koki Pilih |
-| `wild4` | Kompor Meledak |
+| Root directory | `/` |
+| Build command | leave empty; the deploy command also builds |
+| Deploy command | `npm run deploy -w apps/web` |
+| Preview command | `npm exec -w apps/web -- cf previews deploy` |
+
+## Project structure
+
+- `packages/rules`: the game rules and tournament table split in pure TypeScript, with no UI, networking, or timers. `GameState` holds every player's cards, so never send it to a client.
+- `apps/web/src/worker`: the server. Each room is one Durable Object. Room logic lives in `room.ts`, and its `viewFor` function is the only way data reaches a client.
+- `apps/web/src/client`: the React UI. The 2D and 3D tables are in `board/`; the cards in your hand are always HTML.
+- `apps/web/src/shared`: the messages exchanged between client and server.
+
+## Rules
+
+The game follows the [UNO rules on wikiHow (Indonesian)](https://id.wikihow.com/Bermain-UNO): 108 cards, 7 cards each, and as many rounds as it takes for someone to reach 500 points. The winner of a round scores every card left in the other players' hands: number cards at face value, colored action cards at 20, and wild cards at 50.
+
+These rules are not covered there, or are different on purpose:
+
+- The opening card is always a number card.
+- You may draw even if you hold a playable card. After drawing, you may only play the card you just drew.
+- Draw Two and Wild Draw Four cannot be stacked or countered.
+- Wild Draw Four can be played at any time on your turn, just like a Wild.
+- While you have one card left and have not pressed "Siap!" (Ready!), anyone can catch you.
+- The effect of a player's last card is not applied; that player wins right away.
+- With two players, Reverse skips the opponent.
+- Jump-in: a card with exactly the same color and number (or action) as the top card can be played out of turn. Play continues from the player who jumped in. Wild cards cannot be used to jump in.
+
+## Tournament
+
+If 11 or more players are connected when the host starts, the round becomes a tournament. All of its tables are in the same room.
+
+| Players | Heats | Final |
+| --- | --- | --- |
+| 11–15 | 3 tables (3–5 players) | 6 players |
+| 16–20 | 4 tables (4–5 players) | 8 players |
+
+- Players are assigned to tables at random, and the top 2 at each table advance. The final starts automatically 15 seconds after the last table finishes.
+- The heats and the final are one round each, with an 8-minute limit. When time runs out, the player with the fewest cards wins.
+- Ranking: fewest cards, then lowest total card value (scored as usual: actions 20, wilds 50), then seating order.
+- Once your own table finishes, you see a board with every table. Players who are knocked out or join late watch the final without seeing anyone's cards.
+- Playing to 500 points applies only to single-table games.
+
+## 3D table
+
+- Built with React Three Fiber and downloaded only when a table opens. Names and buttons stay as HTML on top of the canvas.
+- The canvas redraws only while something is animating. There are no dynamic shadows; a 10-player table takes about 33 draw calls and 10,000 triangles.
+- If animations drop below about 22 fps, the resolution is lowered, and the game switches to 2D if that is not enough. Players who chose 3D themselves are not switched.
+- The 2D table is used when WebGL 2 is missing or the 3D table fails to load.
+
+## Sound and spectator heckles
+
+- All sounds are generated in the browser (`client/sound/synth.ts`), so there are no audio files. Browsers only allow sound after the first tap. The mute button is in the corner of the table, and the choice is remembered.
+- Spectators of a running table can throw a tomato, send smoke, or bang a pan. Everyone sees and hears it, but the game does not change and every button still works.
+- Each spectator can heckle once every 10 seconds, with a shared 3-second gap between heckles, so only one shows at a time.
+
+## Timers and connections
+
+- A turn lasts 20 seconds. After that, the player draws 1 card automatically and the turn passes. Drawing a card does not add time.
+- Disconnected players keep their seat and cards. The timer passes their turns until they return.
+- If everyone leaves, the game pauses, including the tournament's 8-minute limit. Rooms left empty for 24 hours are deleted.
+- The client checks its connection every 15 seconds and reconnects on its own. The server closes connections that are silent for more than 90 seconds.
+
+## Theme
+
+Names in the code are neutral, so the theme can be changed in `apps/web/src/client/text.ts`:
+
+| Code | Kitchen theme (as shown in the game) | Meaning |
+| --- | --- | --- |
+| `green` / `red` / `blue` / `yellow` | Sayur / Daging / Laut / Bumbu | Vegetables / Meat / Seafood / Spices |
+| `skip` | Kompor Mati | Stove's out |
+| `reverse` | Putar Meja | Turn the table |
+| `draw2` | Tambah Pesanan | Extra order |
+| `wild` | Koki Pilih | Chef's choice |
+| `wild4` | Kompor Meledak | Stove explosion |
