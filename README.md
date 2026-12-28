@@ -102,6 +102,12 @@ If 11 or more players are connected when the host starts, the round becomes a to
 - There are three levels. Bots only know what a player in their seat would know. The levels differ in card choice and in how fast bots press "Uh No!" and catch others. UNO is mostly luck, so the hard bot wins only slightly more often than the normal one.
 - Auto play: a bot takes over the turns of anyone who misses two in a row, loses their connection, or turns it on in the menu. "I’m back" or playing a card takes the seat back.
 
+## Signal, frame rate, and limits
+
+- A small readout in the corner shows the round trip to the server (online games) and the frame rate of the 3D table. The table is only drawn while something moves, so the frame rate is that of the latest movement. It can be switched off in the menu.
+- The server answers only the game's own pages. Each network address can create 20 rooms and open 200 connections a minute (`cloudflare.config.ts`), and a connection that sends more than about 10 messages a second is closed. The player's browser then reconnects by itself.
+- `public/_headers` sets the security headers, including a content security policy that only allows the game's own files. Anything loaded from another site must be added there first.
+
 ## Voice chat and reactions
 
 - Up to 10 people in a room can join voice chat with the microphone button. Refreshing the page rejoins muted. Without microphone permission, you can still listen.

@@ -20,6 +20,12 @@ const LAST_VOICE_KEY = 'lastVoice';
 /** Client rajin mengirim ping, tapi browser bisa menahannya sampai 1 menit di tab yang tidak dibuka. */
 const SILENT_LIMIT_MS = 90_000;
 const SWEEP_MS = 60_000;
+/**
+ * Jatah pesan tiap koneksi: 100 sekaligus, lalu 10 per detik. Pesan penyambung suara dihitung seperempat,
+ * karena masuk obrolan berisi sembilan orang mengirim ratusan sekaligus.
+ */
+const ALLOWANCE = 100;
+const ALLOWANCE_PER_MS = 10 / 1000;
 const EMPTY_ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 
 interface Attachment {
@@ -37,6 +43,8 @@ export class RoomObject extends DurableObject {
   /** Cukup di memori: kalau hilang karena object ditidurkan, paling-paling satu gangguan lebih cepat. */
   private readonly heckleLog = new Map<string, number>();
   private readonly emoteLog = new Map<string, number>();
+
+  private readonly allowances = new WeakMap<WebSocket, { left: number; at: number }>();
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
@@ -62,6 +70,8 @@ export class RoomObject extends DurableObject {
     // Baru ditolak di sini, bukan di fetch(): menutup sebelum tersambung membuat client tidak menerima alasannya.
     if (!this.room) return reject(socket, 'room-not-found', CLOSE.roomNotFound);
     const message = parseClientMessage(raw);
+    // Client menyambung lagi sendiri, dan itu juga dibatasi di index.ts.
+    if (!this.spend(socket, message?.type === 'rtc' ? 0.25 : 1)) return socket.close(1008, 'too many messages');
     if (!message) return send(socket, { type: 'error', error: 'bad-message' });
 
     const { playerId } = attachmentOf(socket);
@@ -71,6 +81,15 @@ export class RoomObject extends DurableObject {
     }
     if (playerId === null) return send(socket, { type: 'error', error: 'not-joined' });
     await this.handle(socket, this.room, playerId, message);
+  }
+
+  /** false kalau koneksi ini mengirim terlalu banyak pesan. */
+  private spend(socket: WebSocket, cost: number): boolean {
+    const now = Date.now();
+    const { left, at } = this.allowances.get(socket) ?? { left: ALLOWANCE, at: now };
+    const rest = Math.min(ALLOWANCE, left + (now - at) * ALLOWANCE_PER_MS) - cost;
+    this.allowances.set(socket, { left: Math.max(rest, 0), at: now });
+    return rest >= 0;
   }
 
   private async handle(

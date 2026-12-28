@@ -2,8 +2,15 @@ import type { ClientMessage, HeckleKind, PlayerAction, RoomView, ServerMessage }
 
 export const BASE_URL = 'http://localhost:4173';
 
+/** Server membatasi permintaan per alamat internet, jadi tiap pemain di tes punya alamatnya sendiri. */
+export const randomAddress = () => `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 256)).join('.')}`;
+
+export function postRoom(headers: Record<string, string> = {}): Promise<Response> {
+  return fetch(`${BASE_URL}/api/rooms`, { method: 'POST', headers: { 'CF-Connecting-IP': randomAddress(), ...headers } });
+}
+
 export async function createRoom(): Promise<string> {
-  const response = await fetch(`${BASE_URL}/api/rooms`, { method: 'POST' });
+  const response = await postRoom();
   return ((await response.json()) as { code: string }).code;
 }
 
@@ -19,7 +26,7 @@ export class RawPlayer {
   private lastSeq = 0;
 
   constructor(code: string) {
-    this.socket = new WebSocket(`${BASE_URL.replace('http', 'ws')}/api/rooms/${code}/ws`);
+    this.socket = new WebSocket(`${BASE_URL.replace('http', 'ws')}/api/rooms/${code}/ws`, { headers: { 'CF-Connecting-IP': randomAddress() } } as unknown as string[]);
     this.socket.onmessage = (event) => {
       this.rawReceived.push(event.data as string);
       this.received.push(JSON.parse(event.data as string) as ServerMessage);
