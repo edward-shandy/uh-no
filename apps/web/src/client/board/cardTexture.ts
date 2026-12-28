@@ -1,7 +1,6 @@
 import type { Card } from '@uh-no/rules';
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture } from 'three';
+import { CanvasTexture, SRGBColorSpace } from 'three';
 import { BUBBLE, BUBBLE_CENTER, BUBBLE_ON_CARD, COLOR_SHAPES, FOUR_COLORS, cardSymbol } from '../cardArt.ts';
-import woodUrl from './wood.webp';
 
 /** Kartu yang sama dengan CardFace.tsx, digambar di canvas untuk meja 3D. Satuannya juga kotak 100×140. */
 
@@ -13,21 +12,9 @@ export function cssColor(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
 }
 
-/** Selebar ini gambar kayunya di meja sebelum berulang. */
-const WOOD_SIZE = 6;
-
-/** Kayu meja, berulang mulus ke segala arah. Terisi setelah loadTextures. */
-export let wood: Texture;
-
 /** Font harus siap sebelum menggambar; kalau tidak, teksturnya memakai font cadangan selamanya. */
 export async function loadTextures(): Promise<void> {
-  const font = document.fonts.load(`800 80px ${FONT}`).catch(() => {});
-  wood = await new TextureLoader().loadAsync(woodUrl);
-  wood.wrapS = wood.wrapT = RepeatWrapping;
-  wood.repeat.setScalar(1 / WOOD_SIZE);
-  wood.colorSpace = SRGBColorSpace;
-  wood.anisotropy = 8;
-  await font;
+  await document.fonts.load(`800 80px ${FONT}`).catch(() => {});
 }
 
 const cache = new Map<string, CanvasTexture>();

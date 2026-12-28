@@ -11,6 +11,7 @@ import { Stage } from './start/Stage.tsx';
 import { StartButton, seatCounts } from './StartButton.tsx';
 import type { Voice } from './voice/voice.ts';
 import { VoiceButton, VoiceMark } from './voice/VoiceControls.tsx';
+import { say } from './i18n.ts';
 
 export function Lobby({ view, send, voice, tools }: {
   view: RoomView;
@@ -26,12 +27,12 @@ export function Lobby({ view, send, voice, tools }: {
   return (
     <Stage color="red" lead={<VoiceButton voice={voice} wide />} tools={tools}>
       <div className="lobby">
-        <section className="invite" aria-label="Undang teman">
-          <h1>Kode room <span className="sr-only">{view.code}</span><CodeCards code={view.code} /></h1>
+        <section className="invite" aria-label={say('Invite friends')}>
+          <h1>{say('Room code')} <span className="sr-only">{view.code}</span><CodeCards code={view.code} /></h1>
           <ShareLink code={view.code} />
         </section>
         <section>
-          <h2>Sudah masuk ({people}/{MAX_ROOM_PLAYERS})</h2>
+          <h2>{say`Players (${people}/${MAX_ROOM_PLAYERS})`}</h2>
           <ul className="players">
             {view.players.map((player) => <Seat key={player.id} view={view} player={player} look={looks.get(player.id)!} />)}
             {Array.from({ length: free }, (_, i) => <li key={i} className="free" aria-hidden="true" />)}
@@ -39,9 +40,9 @@ export function Lobby({ view, send, voice, tools }: {
         </section>
         <div className="panel">
           {tables > 1 ? (
-            <p>Turnamen: {tables} meja main bersamaan, lalu {ADVANCE_PER_TABLE} teratas tiap meja masuk final.</p>
+            <p>{say`Tournament: ${tables} tables play at once, then the top ${ADVANCE_PER_TABLE} of each table reach the final.`}</p>
           ) : isHost && <RoomBots view={view} send={send} />}
-          {isHost ? <StartButton view={view} onStart={() => send({ type: 'start' })} /> : <p>Menunggu host memulai.</p>}
+          {isHost ? <StartButton view={view} onStart={() => send({ type: 'start' })} /> : <p>{say('Waiting for the host to start.')}</p>}
         </div>
       </div>
     </Stage>
@@ -49,7 +50,7 @@ export function Lobby({ view, send, voice, tools }: {
 }
 
 function Seat({ view, player, look }: { view: RoomView; player: PlayerView; look: Look }) {
-  const notes = [player.id === view.youId && 'kamu', player.id === view.hostId && 'host', player.bot && 'bot', !player.connected && 'terputus'].filter(Boolean);
+  const notes = [player.id === view.youId && say('you'), player.id === view.hostId && say('host'), player.bot && say('bot'), !player.connected && say('offline')].filter(Boolean);
   return (
     <li className={player.connected ? '' : 'away'} style={{ '--look': LOOK_COLORS[look.index] } as CSSProperties}>
       <Portrait look={look} />
@@ -77,14 +78,14 @@ function ShareLink({ code }: { code: string }) {
   const canCopy = 'clipboard' in navigator;
   return (
     <div className="share">
-      <input readOnly value={link} aria-label="Link undangan" onFocus={(event) => event.target.select()} />
+      <input readOnly value={link} aria-label={say('Invite link')} onFocus={(event) => event.target.select()} />
       {canShare ? (
-        <button className="button" onClick={() => navigator.share({ title: 'Uh No!', text: `Main Uh No! yuk, kode room ${code}`, url: link }).catch(() => {})}>
-          <UiIcon name="share" /> Bagikan
+        <button className="button" onClick={() => navigator.share({ title: 'Uh No!', text: say`Let’s play Uh No! Room code ${code}`, url: link }).catch(() => {})}>
+          <UiIcon name="share" /> {say('Share')}
         </button>
       ) : canCopy && (
         <button className="button" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true), () => {})}>
-          <UiIcon name={copied ? 'check' : 'copy'} /> {copied ? 'Tersalin' : 'Salin'}
+          <UiIcon name={copied ? 'check' : 'copy'} /> {copied ? say('Copied') : say('Copy')}
         </button>
       )}
     </div>

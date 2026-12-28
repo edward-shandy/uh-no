@@ -2,6 +2,7 @@ import { createContext, use, useEffect, useRef, useState } from 'react';
 import { EMOTE_GAP_MS, EMOTE_KINDS, type EmoteKind } from '../../shared/protocol.ts';
 import { UiIcon } from '../icons.tsx';
 import { EMOTE_TEXT } from '../text.ts';
+import { say } from '../i18n.ts';
 
 /** Reaksi yang sedang tampil, per pemain. `id` membedakan reaksi yang sama dua kali berturut-turut. */
 export type Emotes = Readonly<Record<string, { id: number; kind: EmoteKind }>>;
@@ -42,11 +43,11 @@ export function EmoteButton({ onEmote }: { onEmote: (kind: EmoteKind) => void })
 
   return (
     <div className="emote-picker" ref={ref}>
-      <button className="button tool" aria-label="Kirim reaksi" aria-expanded={open} disabled={resting} onClick={() => setOpen(!open)}>
+      <button className="button tool" aria-label={say('Send a reaction')} aria-expanded={open} disabled={resting} onClick={() => setOpen(!open)}>
         <UiIcon name="smile" />
       </button>
       {open && (
-        <div className="emote-choices" role="group" aria-label="Reaksi">
+        <div className="emote-choices" role="group" aria-label={say('Reactions')}>
           {EMOTE_KINDS.map((kind) => (
             <button key={kind} aria-label={EMOTE_TEXT[kind].label} onClick={() => {
               onEmote(kind);

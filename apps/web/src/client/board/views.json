@@ -1,0 +1,7 @@
+{
+  "eye": { "y": 1.5, "z": 2.5 },
+  "pitch": 16,
+  "table": { "rx": 3.8, "rz": 2.0 },
+  "piles": 0,
+  "picture": { "side": 150, "up": 20, "down": 76 }
+}

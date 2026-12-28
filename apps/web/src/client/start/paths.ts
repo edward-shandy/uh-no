@@ -1,2 +1,2 @@
-/** Alamat halaman selain room. Jangan sepanjang 4 huruf, supaya tidak dikira kode room. */
-export const PATHS = { home: '/', create: '/bikin', join: '/gabung', bots: '/bot', help: '/cara-main' } as const;
+/** Alamat halaman selain room. Yang panjangnya 4 huruf harus punya I atau O, karena kode room tidak pernah memakainya. */
+export const PATHS = { home: '/', create: '/create', join: '/join', bots: '/bots', help: '/how-to-play' } as const;

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const DOORS = { 'Bikin room': '/bikin', Gabung: '/gabung', 'Lawan bot': '/bot', 'Cara main': '/cara-main' };
+const DOORS = { 'Bikin room': '/create', Gabung: '/join', 'Lawan bot': '/bots', 'Cara main': '/how-to-play' };
 
 for (const [device, viewport] of Object.entries({
   'HP kecil': { width: 360, height: 640 },
@@ -35,7 +35,7 @@ for (const [device, viewport] of Object.entries({
 
 test('di HP kecil, formulir bikin room dan gabung muat tanpa menggeser layar', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
-  for (const path of ['/bikin', '/gabung', '/bot']) {
+  for (const path of ['/create', '/join', '/bots']) {
     await page.goto(path);
     await expect(page.locator('.button.play')).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), path).toBeLessThanOrEqual(0);

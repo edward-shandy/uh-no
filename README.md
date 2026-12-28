@@ -6,7 +6,7 @@ A card game in the browser for 2–20 players, or for one player against bots, e
 
 All six planned stages are built; a playtest with 10+ real players is still to come. The game runs online at a single table (2–10 players) or as a tournament (11–20 players), with a 3D or 2D table, bots, voice chat, reactions, turn timers, automatic reconnection, jump-ins, sound, and spectator heckles. Playing against bots also works offline.
 
-The in-game text is in Indonesian.
+The game is in English by default, and also in Indonesian, Spanish, Japanese, and Simplified Chinese.
 
 ## Getting started
 
@@ -61,8 +61,8 @@ Voice chat works without any setup on most networks. Some mobile and office netw
 - `packages/rules`: the game rules and tournament table split in pure TypeScript, with no UI, networking, or timers. The bots' choices are in `bot.ts`. `GameState` holds every player's cards, so never send it to a client.
 - `apps/web/src/room`: the room logic (seats, turns, timers, bots), shared by the server and offline games. Its `viewFor` function is the only way data reaches a client.
 - `apps/web/src/worker`: the server. Each room is one Durable Object.
-- `apps/web/src/client`: the React UI. The screens outside the table are in `start/`, the 2D and 3D tables in `board/`, the cards in your hand in `hand/` (always HTML), voice chat in `voice/`, and offline games in `local/`.
-- `apps/web/art`: scripts that draw the pictures of the players, the hand, the wood, and the app icons.
+- `apps/web/src/client`: the React UI. The screens outside the table are in `start/`, the 2D and 3D tables in `board/`, the cards in your hand in `hand/` (always HTML), the translations in `lang/`, voice chat in `voice/`, and offline games in `local/`.
+- `apps/web/art`: scripts that draw the pictures of the players, the hand, the room with its table, and the app icons.
 - `apps/web/src/shared`: the messages exchanged between client and server.
 
 ## Rules
@@ -97,11 +97,11 @@ If 11 or more players are connected when the host starts, the round becomes a to
 
 ## Bots and offline play
 
-- "Lawan bot" on the home page starts a game against 1–9 bots that runs entirely on the device. It has no turn timer, pauses while the page is hidden, and resumes after a refresh.
+- "Play bots" on the home page starts a game against 1–9 bots that runs entirely on the device. It has no turn timer, pauses while the page is hidden, and resumes after a refresh.
 - After the first visit, a service worker (`client/sw.js`, filled in by `offline-plugin.ts`) keeps the whole game on the device, so it opens without internet. It can also be installed on the home screen. The page itself is loaded from the network when possible, so new versions show up right away.
 - In an online room, the host can add bots between rounds. They fill free seats up to 10 and make room for people. Tournaments have no bots.
 - There are three levels. Bots only know what a player in their seat would know. The levels differ in card choice and in how fast bots press "Uh No!", catch others, and jump in. UNO is mostly luck, so the hard bot wins only slightly more often than the normal one.
-- Auto play: a bot takes over the turns of anyone who misses two in a row, loses their connection, or turns it on in the menu. "Aku balik" or playing a card takes the seat back.
+- Auto play: a bot takes over the turns of anyone who misses two in a row, loses their connection, or turns it on in the menu. "I’m back" or playing a card takes the seat back.
 
 ## Voice chat and reactions
 
@@ -113,7 +113,7 @@ If 11 or more players are connected when the host starts, the round becomes a to
 ## 3D table
 
 - Built with React Three Fiber and downloaded only when a table opens. Names and buttons stay as HTML on top of the canvas.
-- The canvas redraws only while something is animating. A 10-player table takes about 60 draw calls and 46,000 triangles per frame, including shadows. The low level has no shadows and takes about half of that.
+- The canvas redraws only while something is animating. A 10-player table takes about 50 draw calls and 125,000 triangles per frame, including shadows. The low level has no shadows and takes about 20 draw calls and 56,000 triangles.
 - Graphics are automatic by default: if animations drop below about 22 fps, the quality goes down one level (high, medium, low, 2D), or two if it is very slow. The result is remembered for 14 days. Players who pick a level in the menu keep it.
 - The 2D table is used when WebGL 2 is missing or the 3D table fails to load.
 
@@ -133,13 +133,27 @@ If 11 or more players are connected when the host starts, the round becomes a to
 ## Look and text
 
 - Colors, card names, and the four-color Wild follow UNO, so anyone who knows it can start right away. The artwork is original: a speech bubble instead of UNO's oval, and a shape for every color, so cards can be told apart without seeing color.
-- All text is in `client/text.ts`, and the bot names are in `shared/bot-names.ts`.
+- Sizes and distances are real: one unit is 30 cm, players sit at least 50 cm apart, and your eyes are 45 cm above the table, level with the other players and right behind the armrest, so you sit at the table instead of standing over it. A card has the same size in your hand, on the table and in the other players' hands (9 cm, like the large UNO cards), so it only looks smaller because it is farther away. `test/layout.test.ts` checks this for every number of players.
+- Everyone, including you, sits evenly around one table, and you see it from your own chair. Drag the screen left or right, or press the arrow keys, to turn your head and look at the players beside you. Names are shown only for players in view. When someone out of view has the turn, an arrow appears on their side; tap it to look at them. On your turn you look at the piles again.
+- The panel above your hand always says whose turn it is and which card was just played, wherever you are looking. The player whose turn it is has a glowing gold name plate.
+- The room and its table are one panorama around your eyes with see-through walls, so they take on the active color and cost a single draw. `board/views.json` holds the eye, the table size and the visible part for both the panorama and the 3D cards and players in front of it: after changing it, render the panorama again.
+- The bot names are in `shared/bot-names.ts`.
 - `client/cardArt.ts` holds the shapes used by both the HTML cards and the 3D cards. `client/avatar/looks.json` describes the ten players and robots, for both the 3D table and the pictures.
 
-The pictures are rendered with [Blender](https://www.blender.org) 5.3 and saved in the repository, so you only need it to change them. It takes about 5 minutes. Start `npm run dev`, then use the address it prints:
+### Languages
+
+Text is written in English where it is used, inside `say('…')` from `client/i18n.ts`. Each file in `client/lang/` maps those texts to one language, and a unit test fails if a translation is missing, unused, or loses a value such as a name. Players choose a language on the home page or in the menu. The choice is remembered, and switching reloads the page without losing the game.
+
+To add a language, add it to `lang/languages.ts`, create its file, and list that file in `i18n.ts` and `test/lang.test.ts`.
+
+### Pictures
+
+The pictures are rendered with [Blender](https://www.blender.org) 5.3 and saved in the repository, so you only need it to change them. It takes about an hour, and stops if a hand goes through a card. Start `npm run dev`, then use the address it prints:
 
 ```bash
 sh apps/web/art/render.sh http://localhost:5173/
 ```
 
 If `blender` is not on your `PATH`, set `BLENDER` to its location first.
+
+The shape of the hand in `art/hand.npz` comes from the realistic male body in the [Human Base Meshes](https://www.blender.org/download/demo-files/#assets) by Blender Studio (CC0). `hand_shape.py` bends its joints around the cards.

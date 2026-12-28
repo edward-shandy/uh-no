@@ -15,7 +15,7 @@ interface Props {
   children?: ReactNode;
 }
 
-/** Kartumu, dilihat seperti sedang kamu pegang: telapak di belakang kartu, jempol di depannya. */
+/** Kartumu, dilihat seperti sedang kamu pegang: telunjuk di belakang kartu, jempol menjepit di depannya. */
 export function Hand({ cards, playable, onPlay, children }: Props) {
   const fan = fanOf(cards.map((card) => playable.includes(card.id)));
   return (
@@ -27,7 +27,7 @@ export function Hand({ cards, playable, onPlay, children }: Props) {
           <CardFace card={card} />
         </button>
       ))}
-      <img className="grip" src={front} alt="" />
+      <img key={cards.length} className="grip thumb" src={front} alt="" />
       {children}
     </div>
   );

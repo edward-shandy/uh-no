@@ -11,6 +11,8 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     // Pakai Chrome yang sudah terpasang, jadi tidak perlu mengunduh browser.
     channel: 'chrome',
+    // Tesnya memakai teks bahasa Indonesia. Bahasa lainnya diuji di language.spec.ts.
+    storageState: { cookies: [], origins: [{ origin: `http://localhost:${PORT}`, localStorage: [{ name: 'uh-no:lang', value: 'id' }] }] },
     actionTimeout: 5_000,
     trace: 'retain-on-failure',
   },

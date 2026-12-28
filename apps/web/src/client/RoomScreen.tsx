@@ -8,6 +8,7 @@ import { errorText } from './text.ts';
 import type { Heckle, Snapshot } from './useRoom.ts';
 import type { Voice } from './voice/voice.ts';
 import { VoiceButton, VoiceProvider } from './voice/VoiceControls.tsx';
+import { say } from './i18n.ts';
 
 /** Semua yang dibutuhkan layar permainan, dari server atau dari permainan di perangkat ini. */
 export interface RoomScreenProps {
@@ -51,7 +52,7 @@ export function RoomScreen({
         )}
       </EmoteContext>
       <div className="notice" role="status">
-        {!online ? 'Koneksi putus, menyambung lagi…' : error && errorText(error.code)}
+        {!online ? say('Connection lost, reconnecting…') : error && errorText(error.code)}
       </div>
     </VoiceProvider>
   );
