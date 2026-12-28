@@ -231,46 +231,11 @@ describe('waktu habis', () => {
   });
 });
 
-describe('rebutan', () => {
-  test('kartu persis sama boleh dibuang di luar giliran, lalu lanjut dari kursi perebut', () => {
-    const same = num('red', 5);
-    const state = run(table({ a: filler(), b: filler(), c: [same, ...filler()], d: filler() }), play('c', same));
-    expect(state.discardPile.at(-1)).toEqual(same);
-    expect(handSize(state, 'c')).toBe(3);
-    expect(turnOf(state)).toBe('d');
-  });
-
-  test('efek kartu aksi dihitung dari kursi perebut', () => {
-    const same = act('draw2', 'red');
-    const start = table({ a: filler(), b: [same, ...filler()], c: filler(), d: filler() }, { discardPile: [act('draw2', 'red')] });
-    const state = run(start, play('b', same));
-    expect(handSize(state, 'c')).toBe(5);
-    expect(turnOf(state)).toBe('d');
-  });
-
-  test('membatalkan kartu yang baru diambil pemain yang sedang giliran', () => {
-    const same = num('red', 5);
-    const drawn = num('red', 9);
-    const start = table({ a: filler(), b: filler(), c: [same, ...filler()] }, { drawPile: [drawn] });
-    const state = run(start, { type: 'draw', playerId: 'a' }, play('c', same));
-    expect(state.drawnCardId).toBeNull();
-    // Kartunya tetap di tangan, dan sekarang giliran a lagi dari awal.
-    expect(handSize(state, 'a')).toBe(4);
-    expect(legalActions(state, 'a')).toContainEqual({ type: 'draw', playerId: 'a' });
-  });
-
-  test('bisa jadi kartu kemenangan', () => {
-    const same = num('red', 5);
-    expect(run(table({ a: filler(), b: filler(), c: [same] }), play('c', same)).winnerId).toBe('c');
-  });
-
-  test('hanya kartu yang persis sama yang ditawarkan dan diterima', () => {
-    const same = num('red', 5);
-    const close = num('blue', 5);
-    const state = table({ a: filler(), b: [same, close, wild()], c: filler() });
-    expect(legalActions(state, 'b')).toEqual([{ type: 'play', playerId: 'b', cardId: same.id }]);
-    expect(errorOf(state, play('b', close))).toBe('not-your-turn');
-  });
+test('kartu tidak bisa dibuang di luar giliran, walau persis sama dengan kartu teratas', () => {
+  const same = num('red', 5);
+  const state = table({ a: filler(), b: [same, wild()], c: filler() });
+  expect(legalActions(state, 'b')).toEqual([]);
+  expect(errorOf(state, play('b', same))).toBe('not-your-turn');
 });
 
 describe('nomor giliran', () => {

@@ -169,12 +169,10 @@ function perform(room: Room, playerId: string, action: PlayerAction, now: number
   if (!result.ok) return result;
   const game = result.state;
 
-  const jumpedIn = action.type === 'play' && before.players[before.turn]!.id !== playerId;
   const event: RoomEvent = {
     seq: table.event.seq + 1,
     kind: action.type,
     playerId,
-    ...(jumpedIn && { jumpIn: true }),
     ...(action.type === 'play' && { card: game.discardPile.at(-1)! }),
     ...(action.type === 'catch' && { targetId: action.targetId }),
     drew: cardsDrawn(before, game),

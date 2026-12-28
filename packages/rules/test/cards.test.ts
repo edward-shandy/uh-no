@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { COLORS, canJumpIn, canPlayOn, cardPoints, createDeck, type Card } from '../src/index.ts';
+import { COLORS, canPlayOn, cardPoints, createDeck, type Card } from '../src/index.ts';
 
 const count = (kind: Card['kind']) => createDeck().filter((card) => card.kind === kind).length;
 
@@ -41,16 +41,4 @@ test.each<[string, Card, Card, boolean]>([
   ['tidak cocok dengan warna pilihan', { id: 9, kind: 'number', color: 'blue', value: 5 }, wild, false],
 ])('%s', (_name, card, top, expected) => {
   expect(canPlayOn(card, top, 'red')).toBe(expected);
-});
-
-test.each<[string, Card, Card, boolean]>([
-  ['angka dan warna sama', { id: 9, kind: 'number', color: 'red', value: 5 }, red5, true],
-  ['angka sama, warna beda', { id: 9, kind: 'number', color: 'blue', value: 5 }, red5, false],
-  ['warna sama, angka beda', { id: 9, kind: 'number', color: 'red', value: 8 }, red5, false],
-  ['aksi dan warna sama', { id: 9, kind: 'skip', color: 'red' }, redSkip, true],
-  ['aksi sama, warna beda', { id: 9, kind: 'skip', color: 'blue' }, redSkip, false],
-  ['aksi di atas angka', { id: 9, kind: 'skip', color: 'red' }, red5, false],
-  ['kartu pilih warna', { id: 9, kind: 'wild' }, wild, false],
-])('rebutan: %s', (_name, card, top, expected) => {
-  expect(canJumpIn(card, top)).toBe(expected);
 });

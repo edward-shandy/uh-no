@@ -52,8 +52,6 @@ export function Table({ view, game, receivedAt, heckle, heckleReadyAt, send, too
   const nameOf = (id: string) => (id === view.youId ? say('You') : names.get(id) ?? say('Player'));
   const isAuto = view.players.find((player) => player.id === view.youId)?.auto ?? false;
   const isMyTurn = game.turnId === view.youId && !game.result;
-  /** Di luar giliran, kartu hanya bisa dibuang kalau persis sama dengan kartu teratas. */
-  const canJumpIn = !isMyTurn && options.play.length > 0;
   const isPlaying = game.seats.some((seat) => seat.id === view.youId);
   // Pilihan warna batal sendiri kalau kartunya sudah tidak bisa dibuang.
   const pending = choosing && options.play.includes(choosing.id) ? choosing : null;
@@ -64,7 +62,7 @@ export function Table({ view, game, receivedAt, heckle, heckleReadyAt, send, too
   }
 
   return (
-    <main className={`table ${game.activeColor} ${isMyTurn ? 'my-turn' : ''} ${canJumpIn ? 'jump-in' : ''}`}>
+    <main className={`table ${game.activeColor} ${isMyTurn ? 'my-turn' : ''}`}>
       {tournament?.roundMsLeft != null && (
         <p className="round">
           <strong>{tournament.stage === 'final' ? say('Final') : say`Table ${tournament.yourTable! + 1}`}</strong>
@@ -82,7 +80,7 @@ export function Table({ view, game, receivedAt, heckle, heckleReadyAt, send, too
       {game.result ? (
         <p className="event" aria-live="polite">{view.event && describeEvent(view.event, view.youId, nameOf)}</p>
       ) : (
-        <TurnBar view={view} game={game} receivedAt={receivedAt} nameOf={nameOf} canJumpIn={canJumpIn} onAct={onAct}>
+        <TurnBar view={view} game={game} receivedAt={receivedAt} nameOf={nameOf} onAct={onAct}>
           {options.pass && <button className="button" onClick={() => onAct({ type: 'pass' })}>{say('Keep the card')}</button>}
           {isAuto && isPlaying && (
             <button className="button primary" onClick={() => send({ type: 'auto', on: false })}><small>{say('Autoplay is on.')}</small>{say('I’m back')}</button>

@@ -33,8 +33,7 @@ describe('suara', () => {
     expect(soundCues(mine, viewWith({ event: event(3, { playerId: 'a' }) }, { turnId: 'a' }))).toEqual(['draw']);
   });
 
-  test('rebutan, dan kena kartu tambah', () => {
-    expect(soundCues(before, viewWith({ event: event(2, { kind: 'play', jumpIn: true }) }))).toEqual(['jumpIn']);
+  test('kena kartu tambah', () => {
     const hit = (playerId: string) => viewWith({ event: event(2, { kind: 'play', drew: [{ playerId, count: 2 }] }) });
     expect(soundCues(before, hit('a'))).toEqual(['play', 'penalty']);
     expect(soundCues(before, hit('c'))).toEqual(['play']);

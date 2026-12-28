@@ -4,7 +4,7 @@ A card game in the browser for 2–20 players, or for one player against bots, e
 
 ## Status
 
-All six planned stages are built; a playtest with 10+ real players is still to come. The game runs online at a single table (2–10 players) or as a tournament (11–20 players), with a 3D or 2D table, bots, voice chat, reactions, turn timers, automatic reconnection, jump-ins, sound, and spectator heckles. Playing against bots also works offline.
+All six planned stages are built; a playtest with 10+ real players is still to come. The game runs online at a single table (2–10 players) or as a tournament (11–20 players), with a 3D or 2D table, bots, voice chat, reactions, turn timers, automatic reconnection, sound, and spectator heckles. Playing against bots also works offline.
 
 The game is in English by default, and also in Indonesian, Spanish, Japanese, and Simplified Chinese.
 
@@ -78,7 +78,6 @@ These rules are not covered there, or are different on purpose:
 - While you have one card left and have not pressed "Uh No!", anyone can catch you.
 - The effect of a player's last card is not applied; that player wins right away.
 - With two players, Reverse skips the opponent.
-- Jump-in: a card with exactly the same color and number (or action) as the top card can be played out of turn. Play continues from the player who jumped in. Wild cards cannot be used to jump in.
 
 ## Tournament
 
@@ -100,7 +99,7 @@ If 11 or more players are connected when the host starts, the round becomes a to
 - "Play bots" on the home page starts a game against 1–9 bots that runs entirely on the device. It has no turn timer, pauses while the page is hidden, and resumes after a refresh.
 - After the first visit, a service worker (`client/sw.js`, filled in by `offline-plugin.ts`) keeps the whole game on the device, so it opens without internet. It can also be installed on the home screen. The page itself is loaded from the network when possible, so new versions show up right away.
 - In an online room, the host can add bots between rounds. They fill free seats up to 10 and make room for people. Tournaments have no bots.
-- There are three levels. Bots only know what a player in their seat would know. The levels differ in card choice and in how fast bots press "Uh No!", catch others, and jump in. UNO is mostly luck, so the hard bot wins only slightly more often than the normal one.
+- There are three levels. Bots only know what a player in their seat would know. The levels differ in card choice and in how fast bots press "Uh No!" and catch others. UNO is mostly luck, so the hard bot wins only slightly more often than the normal one.
 - Auto play: a bot takes over the turns of anyone who misses two in a row, loses their connection, or turns it on in the menu. "I’m back" or playing a card takes the seat back.
 
 ## Voice chat and reactions

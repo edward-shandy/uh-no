@@ -1,4 +1,4 @@
-import { COLORS, canJumpIn, canPlayOn, cardPoints, createDeck, isWild, type Card, type Color } from './cards.ts';
+import { COLORS, canPlayOn, cardPoints, createDeck, isWild, type Card, type Color } from './cards.ts';
 import { initRandom, shuffle, type RandomState } from './random.ts';
 
 export const MIN_PLAYERS = 2;
@@ -34,7 +34,6 @@ export interface GameState {
 }
 
 export type Action =
-  /** Boleh di luar giliran kalau kartunya persis sama dengan kartu teratas (rebutan). */
   | { type: 'play'; playerId: string; cardId: number; color?: Color }
   | { type: 'draw'; playerId: string }
   /** Simpan kartu yang baru diambil dan akhiri giliran. */
@@ -108,15 +107,10 @@ export function applyAction(state: GameState, action: Action): ActionResult {
       return ok(giveCards(state, targetIndex, CATCH_PENALTY));
     }
     case 'play':
-      if (playerIndex === state.turn) return play(state, player, action.cardId, action.color);
-      if (!player.hand.some((card) => card.id === action.cardId && canJumpIn(card, topCard(state)))) {
-        return fail('not-your-turn');
-      }
-      // Giliran pindah ke perebut, dan permainan lanjut dari kursinya.
-      return play({ ...state, turn: playerIndex, drawnCardId: null }, player, action.cardId, undefined);
     case 'draw':
     case 'pass':
       if (playerIndex !== state.turn) return fail('not-your-turn');
+      if (action.type === 'play') return play(state, player, action.cardId, action.color);
       return action.type === 'draw' ? draw(state) : pass(state);
     default:
       return fail('unknown-action');
@@ -152,7 +146,7 @@ function handPoints(player: Player): number {
   return player.hand.reduce((total, card) => total + cardPoints(card), 0);
 }
 
-/** Semua aksi sah untuk satu pemain saat ini, termasuk yang boleh di luar giliran. */
+/** Semua aksi sah untuk satu pemain saat ini. Di luar giliran hanya "Uh No!" dan menangkap. */
 export function legalActions(state: GameState, playerId: string): Action[] {
   const player = state.players.find((candidate) => candidate.id === playerId);
   if (!player || state.winnerId !== null) return [];
@@ -162,12 +156,7 @@ export function legalActions(state: GameState, playerId: string): Action[] {
   for (const other of state.players) {
     if (other !== player && isCatchable(other)) actions.push({ type: 'catch', playerId, targetId: other.id });
   }
-  if (state.players[state.turn] !== player) {
-    for (const card of player.hand) {
-      if (canJumpIn(card, topCard(state))) actions.push({ type: 'play', playerId, cardId: card.id });
-    }
-    return actions;
-  }
+  if (state.players[state.turn] !== player) return actions;
 
   for (const card of player.hand) {
     if (!isPlayable(state, card)) continue;

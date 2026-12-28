@@ -76,8 +76,6 @@ export interface RoomEvent {
   /** Hanya untuk kartu yang dibuang. Kartu yang diambil tidak pernah disebut. */
   card?: Card;
   targetId?: string;
-  /** Kartunya dibuang di luar giliran. */
-  jumpIn?: true;
   /** Pemain yang jumlah kartunya bertambah. */
   drew: { playerId: string; count: number }[];
 }

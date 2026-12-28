@@ -186,39 +186,15 @@ test('semua orang pergi: game dijeda dan lanjut dari titik yang sama', async () 
   expect(back.view.game!.turnMsLeft).toBeGreaterThan(TURN_MS - 1000);
 });
 
-test('rebutan: hanya yang punya kartu persis sama yang bisa menyela', async () => {
-  const { players } = await startedRoom(10);
-  const host = players[0]!;
-  const step = async (player: RawPlayer, action: Parameters<RawPlayer['act']>[0]) => {
-    const seen = players.map((other) => other.received.length);
-    player.act(action);
-    await Promise.all(players.map((other, i) => other.until(() => other.received.length > seen[i]!)));
-  };
-  const outOfTurn = () => players.filter((player) => player.view.game!.turnId !== player.view.youId);
-  const jumper = () => outOfTurn().find((player) => player.view.game!.options.play.length > 0);
-
-  for (let turn = 0; !jumper(); turn++) {
-    expect(turn).toBeLessThan(3000);
-    if (host.view.game!.result) {
-      const seen = players.map((player) => player.received.length);
-      host.send({ type: 'start' });
-      await Promise.all(players.map((player, i) => player.until(() => player.received.length > seen[i]!)));
-      continue;
+test('kartu yang dibuang di luar giliran ditolak', async () => {
+  const { players } = await startedRoom(3);
+  const { turnId } = players[0]!.view.game!;
+  for (const player of players.filter(({ view }) => view.youId !== turnId)) {
+    expect(player.view.game!.options.play).toEqual([]);
+    for (const { id } of player.view.game!.hand) {
+      expect(await player.rejected(() => player.act({ type: 'play', cardId: id, color: 'red' }))).toBe('not-your-turn');
     }
-    const current = players.find((player) => player.view.youId === player.view.game!.turnId)!;
-    await step(current, nextAction(current.view));
   }
-
-  const bystander = outOfTurn().find((player) => player.view.game!.options.play.length === 0)!;
-  const wrongCard = bystander.view.game!.hand[0]!.id;
-  expect(await bystander.rejected(() => bystander.act({ type: 'play', cardId: wrongCard }))).toBe('not-your-turn');
-
-  const winner = jumper()!;
-  const { topCard, hand, options } = winner.view.game!;
-  await step(winner, { type: 'play', cardId: options.play[0]! });
-  expect(host.view.event).toMatchObject({ kind: 'play', playerId: winner.view.youId, jumpIn: true });
-  expect({ ...host.view.game!.topCard, id: 0 }).toEqual({ ...topCard, id: 0 });
-  expect(winner.view.game!.hand).toHaveLength(hand.length - 1);
 });
 
 test('room yang tidak ada dan room penuh ditolak', async () => {

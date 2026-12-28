@@ -6,7 +6,7 @@ test.use(phone);
 
 const over = (page: Page) => page.getByRole('heading', { name: /(menang|juara)!$/ });
 
-/** Satu langkah kalau sedang giliran kita. Bot bisa menyela di antaranya, jadi klik yang keduluan diabaikan. */
+/** Satu langkah kalau sedang giliran kita. Layarnya bisa berubah di antaranya, jadi klik yang keduluan diabaikan. */
 async function step(page: Page): Promise<void> {
   const quick = { timeout: 700 };
   const click = (name: string) => page.getByRole('button', { name, exact: true }).click(quick).catch(() => {});

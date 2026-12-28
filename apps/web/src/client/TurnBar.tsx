@@ -12,22 +12,21 @@ interface Props {
   game: GameView;
   receivedAt: number;
   nameOf: (id: string) => string;
-  canJumpIn: boolean;
   onAct: (action: PlayerAction) => void;
   /** Tombol lain di sebelah kabarnya. */
   children?: ReactNode;
 }
 
 /** Kabar di atas tanganmu: giliran siapa, dan apa yang barusan terjadi. Pemainnya belum tentu sedang kamu lihat. */
-export function TurnBar({ view, game, receivedAt, nameOf, canJumpIn, onAct, children }: Props) {
+export function TurnBar({ view, game, receivedAt, nameOf, onAct, children }: Props) {
   const { event, youId } = view;
   const mine = game.turnId === youId;
   const look = looksOf(view.players).get(game.turnId);
   return (
-    <div className={`turn-card ${mine ? 'mine-now' : canJumpIn ? 'jump-now' : ''}`}>
+    <div className={`turn-card ${mine ? 'mine-now' : ''}`}>
       <span className="turn-face" key={game.turnId} style={{ background: look && LOOK_COLORS[look.index] }}>{look && <Portrait look={look} />}</span>
       <div className="turn-text">
-        <h2>{mine ? say('Your turn!') : canJumpIn ? say('Same card, jump in!') : say`${nameOf(game.turnId)}’s turn`}</h2>
+        <h2>{mine ? say('Your turn!') : say`${nameOf(game.turnId)}’s turn`}</h2>
         <p className="event" aria-live="polite">{event && describeEvent(event, youId, nameOf)}</p>
         {game.turnMsLeft !== null && <TurnTimer endsAt={receivedAt + game.turnMsLeft} audible={mine} />}
       </div>

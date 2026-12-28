@@ -31,10 +31,6 @@ const SOUNDS: Record<SoundName, { tones?: Tone[]; noises?: Noise[] }> = {
   turn: { tones: [{ from: 660, length: 0.14, gain: 0.3 }, { from: 880, at: 0.1, length: 0.28, gain: 0.3 }] },
   tick: { tones: [{ type: 'square', from: 1100, length: 0.05, gain: 0.16 }] },
   play: { noises: [card()], tones: [{ from: 190, to: 90, length: 0.09, gain: 0.45 }] },
-  jumpIn: {
-    noises: [card(), card(0.07)],
-    tones: [{ type: 'triangle', from: 520, to: 1040, length: 0.16, gain: 0.35 }, { from: 190, to: 90, at: 0.07, length: 0.09, gain: 0.45 }],
-  },
   draw: { noises: [swish()] },
   penalty: {
     noises: [swish(), swish(0.1)],

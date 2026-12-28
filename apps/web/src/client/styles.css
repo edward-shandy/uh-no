@@ -229,7 +229,6 @@ button.pile:not(:disabled) .card { border-radius: calc(var(--card-w) * 0.13); ou
 .turn-card { position: relative; z-index: 2; display: flex; align-items: center; gap: 0.625rem; width: min(100%, 23rem); margin: 0 auto 0.25rem; min-height: 4.25rem; padding: 0.375rem 0.75rem 0.375rem 0.5rem; border: 1.5px solid #c1913f; border-radius: 1.25rem; background: linear-gradient(rgb(84 48 30 / 0.94), rgb(43 22 12 / 0.94)); color: #ffeccb; box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 0.4); }
 .turn-card:has(.timer) { min-height: 5.125rem; }
 .turn-card.mine-now { border-color: #fff6da; background: linear-gradient(#ffe391, #f2ac2c); color: #2b160c; }
-.turn-card.jump-now { border-color: #fff; background: linear-gradient(#f2463f, #b3141d); color: #fff; }
 .turn-face { flex: none; width: 3rem; height: 3rem; overflow: hidden; border: 2px solid #ffd76a; border-radius: 50%; animation: pop 260ms cubic-bezier(0.2, 1.6, 0.4, 1); }
 .turn-face .portrait { width: 118%; margin-left: -9%; }
 .turn-text { flex: 1; min-width: 0; }
@@ -291,7 +290,7 @@ button.pile:not(:disabled) .card { border-radius: calc(var(--card-w) * 0.13); ou
 .hand-card:not(:disabled) { --lift: 0.24; }
 .hand-card:not(:disabled):is(:hover, :focus-visible) { --lift: 0.33; }
 .my-turn .hand-card:disabled .card { filter: brightness(0.78) saturate(0.8); }
-.table:not(.my-turn, .jump-in) .hand { translate: 0 10%; }
+.table:not(.my-turn) .hand { translate: 0 10%; }
 
 .notice { position: fixed; top: 0.75rem; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 1.5rem); padding: 0.5rem 1rem; border-radius: var(--radius); background: var(--ink); color: #fff; font-weight: 600; }
 .notice:empty { display: none; }

@@ -271,7 +271,7 @@ test('giliran orang yang tidak terlihat dikabarkan, dan panahnya menoleh ke dia'
     await others[0]!.until(() => others[0]!.view.event!.seq !== seq);
     const { view } = others[0]!;
     const name = view.players.find(({ id }) => id === view.game!.turnId)!.name;
-    await expect(page.locator('.turn-card h2')).toHaveText(name === 'Ani' ? 'Giliranmu!' : new RegExp(`^(Giliran ${name}|Kartumu sama.*)$`));
+    await expect(page.locator('.turn-card h2')).toHaveText(name === 'Ani' ? 'Giliranmu!' : `Giliran ${name}`);
     await page.waitForTimeout(700);
   }
   await arrow.click();
