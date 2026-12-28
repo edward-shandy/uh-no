@@ -2,6 +2,7 @@ import { looksOf, type Look } from '../avatar/looks.ts';
 import { EmoteBubble } from '../emote/emotes.tsx';
 import { VoiceMark } from '../voice/VoiceControls.tsx';
 import type { GameView, PlayerAction, RoomView } from '../../shared/protocol.ts';
+import { say } from '../i18n.ts';
 
 export interface BoardProps {
   view: RoomView;
@@ -29,7 +30,7 @@ export function opponentsOf({ view, game }: Pick<BoardProps, 'view' | 'game'>): 
   const looks = looksOf(view.players);
   return [...game.seats.slice(mySeat + 1), ...game.seats.slice(0, Math.max(mySeat, 0))].map((seat) => ({
     ...seat,
-    name: players.get(seat.id)?.name ?? 'Pemain',
+    name: players.get(seat.id)?.name ?? say('Player'),
     connected: players.get(seat.id)?.connected ?? false,
     auto: players.get(seat.id)?.auto ?? false,
     voice: players.get(seat.id)?.voice ?? null,
@@ -39,26 +40,24 @@ export function opponentsOf({ view, game }: Pick<BoardProps, 'view' | 'game'>): 
   }));
 }
 
-export function opponentClass({ isTurn, connected }: Opponent): string {
-  return `opponent ${isTurn ? 'turn' : ''} ${connected ? '' : 'away'}`;
+export function opponentClass({ isTurn, connected, catchable, cardCount }: Opponent): string {
+  return `opponent ${isTurn ? 'turn' : ''} ${connected ? '' : 'away'} ${catchable ? 'catchable' : ''} ${cardCount === 1 ? 'last-card' : ''}`;
 }
 
-export function OpponentTag({ opponent, onAct }: { opponent: Opponent; onAct: BoardProps['onAct'] }) {
+/** Papan nama di depan pemain, dengan jumlah kartunya di atas kartu kecil. */
+export function OpponentTag({ opponent }: { opponent: Opponent }) {
   return (
     <>
       <EmoteBubble playerId={opponent.id} />
       <VoiceMark player={opponent} />
       <span className="opponent-name">{opponent.name}</span>
-      {opponent.catchable ? (
-        <button className="button shout" aria-label={`Tangkap ${opponent.name}`}
-          onClick={() => onAct({ type: 'catch', targetId: opponent.id })}>Kena!</button>
-      ) : (
-        <>
-          {!opponent.connected ? <span className="hint">putus</span> : opponent.auto && <span className="hint">auto</span>}
-          {opponent.ready && <span className="hint">Uh No!</span>}
-          <span className="count">{opponent.cardCount}<span className="sr-only"> kartu</span></span>
-        </>
-      )}
+      {!opponent.connected ? <span className="hint">{say('offline')}</span> : opponent.auto && <span className="hint">{say('auto')}</span>}
+      {opponent.ready && <span className="hint">Uh No!</span>}
+      <CardCount count={opponent.cardCount} />
     </>
   );
+}
+
+export function CardCount({ count }: { count: number }) {
+  return <span className="count">{count}<span className="sr-only"> {count === 1 ? say('card') : say('cards')}</span></span>;
 }

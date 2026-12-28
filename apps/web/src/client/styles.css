@@ -20,6 +20,9 @@
 
 body { margin: 0; background: #fff; touch-action: manipulation; }
 
+/* Bahasa Jepang tidak memakai spasi, jadi barisnya dipotong per frasa. */
+:lang(ja) body { word-break: auto-phrase; }
+
 h1, h2, p, ul, ol { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 h1 { font-size: 1.75rem; line-height: 1.15; }
@@ -32,19 +35,6 @@ button:disabled { cursor: default; }
 .hint { font-size: 0.8125rem; font-weight: 400; color: var(--ink-soft); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .icon { width: 1.25em; height: 1.25em; flex: none; }
-
-.button {
-  min-height: 2.75rem;
-  padding: 0.5rem 1rem;
-  border: 2px solid var(--ink);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
-  font-weight: 650;
-}
-.button.primary { background: var(--ink); color: #fff; }
-.button.primary:disabled { background: var(--ink-soft); border-color: var(--ink-soft); }
-.button.shout { background: var(--shout); border-color: var(--shout); color: #fff; }
 
 input {
   width: 100%;
@@ -63,7 +53,7 @@ input {
 .standings li:last-child { border-bottom: 0; }
 .advancing { font-weight: 700; }
 .countdown { font-weight: 700; font-variant-numeric: tabular-nums; }
-.round { position: relative; z-index: 1; display: flex; gap: 0.5rem; padding-right: 7.75rem; white-space: nowrap; font-size: 0.8125rem; color: var(--on-paint); }
+.round { position: relative; z-index: 1; display: flex; gap: 0.5rem; padding-right: 9.25rem; white-space: nowrap; font-size: 0.8125rem; color: var(--on-paint); }
 .round .countdown { margin-left: auto; }
 /* Sudut kiri atas meja 3D kosong, jadi barisnya menumpang di sana supaya kartu di HP kecil tidak terdorong keluar. */
 .round + .board:has(.board3d) { margin-top: -1.75rem; }
@@ -105,68 +95,88 @@ input {
   transition: --room 500ms;
 }
 /* Tanpa meja 3D, mejanya dilihat lurus dari atas dan ruangannya tinggal jadi bingkai. */
-.table:not(:has(.board3d))::before { content: ''; position: absolute; inset: 0.375rem 0.375rem -2rem; z-index: -1; border-radius: 1.25rem; background: url(./board/wood.webp) 50% 0 / 26rem; box-shadow: 0 0 1rem rgb(0 0 0 / 0.4); }
-.direction { min-height: 1.75rem; margin-bottom: 0.25rem; font-size: 0.8125rem; color: #fff; }
+.table:not(:has(.board3d))::before { content: ''; position: absolute; inset: 0.375rem 0.375rem -2rem; z-index: -1; border: 0.75rem solid #33201a; border-radius: 1.75rem; background: radial-gradient(75% 60% at 50% 30%, #1c6f52, #0d4433 90%); background-clip: padding-box; box-shadow: inset 0 0.25rem 1rem rgb(0 0 0 / 0.45), 0 0 1rem rgb(0 0 0 / 0.4); }
+.direction { display: flex; align-items: center; gap: 0.25rem; min-height: 2.75rem; margin-bottom: 0.375rem; padding-left: 0.5rem; font-size: 0.8125rem; color: #fff; }
 .opponents { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+/* Papan nama dari kayu dan kuningan seperti mejanya, supaya tidak dikira kartu. Yang sedang giliran menyala emas. */
 .opponent {
+  --plate: #ffeccb;
   display: flex;
   flex: 1 1 6.5rem;
   align-items: center;
   gap: 0.375rem;
   min-width: 0;
   min-height: 2.5rem;
-  padding: 0.125rem 0.375rem 0.125rem 0.625rem;
-  border: 2px solid transparent;
-  border-radius: var(--radius);
-  background: var(--surface);
+  padding: 0.125rem 0.5rem 0.125rem 0.75rem;
+  border: 1.5px solid #c1913f;
+  border-radius: 2rem;
+  background: linear-gradient(#54301e, #2f190f);
+  color: var(--plate);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.4);
 }
-.opponent.turn { background: var(--ink); color: #fff; }
-.opponent.turn .count { background: #fff; color: var(--ink); }
-.opponent.turn .hint, .opponent.turn .voice-mark { color: inherit; }
+.opponent :is(.hint, .voice-mark) { color: inherit; }
+.opponent.turn { border-color: #fff6da; background: linear-gradient(#ffe391, #f2ac2c); color: #2b160c; animation: glow 1.2s infinite alternate ease-in-out; }
+@keyframes glow { from { box-shadow: 0 0 0 2px rgb(255 214 102 / 0.55), 0 0 0.5rem rgb(255 200 80 / 0.6); } to { box-shadow: 0 0 0 5px rgb(255 214 102 / 0.4), 0 0 1.25rem rgb(255 200 80 / 0.95); } }
 .opponent.away { opacity: 0.6; }
-.opponent .button { min-height: 2rem; padding: 0 0.375rem; font-size: 0.8125rem; }
-.count { min-width: 1.375rem; padding: 0.1875rem 0.25rem; border-radius: 0.25rem; background: var(--wild); color: #fff; font-size: 0.8125rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.opponent.catchable { border-color: #fff; background: linear-gradient(#f2463f, #b3141d); color: #fff; }
+.count { display: grid; flex: none; place-items: center; min-width: 1.125rem; height: 1.4375rem; padding: 0 0.1875rem; border-radius: 0.1875rem; background: var(--plate, #ffeccb); color: #2b160c; font-size: 0.8125rem; font-weight: 750; font-variant-numeric: tabular-nums; rotate: 7deg; }
+.opponent.turn .count { background: #2b160c; color: #ffe391; }
+.opponent.last-card .count { background: var(--red); color: #fff; }
+.opponent.catchable .count { background: #fff; color: #b3141d; }
 .opponent-name { flex: 1; min-width: 0; overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Pembungkus meja 2D atau 3D */
 .board { position: relative; display: flex; flex: 1; flex-direction: column; gap: 0.625rem; }
 .board > .hint { max-width: calc(100% - 9rem); color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / 0.6); }
-.tools { position: absolute; top: -0.25rem; right: 0; z-index: 3; display: flex; gap: 0.375rem; }
-.button.tool { display: grid; place-items: center; min-width: 2.25rem; min-height: 2rem; padding: 0 0.5rem; border-width: 1px; font-size: 0.8125rem; }
+.tools { position: absolute; top: -0.125rem; right: 0; z-index: 3; display: flex; gap: 0.375rem; }
 .board3d { position: relative; flex: 1; min-height: 18rem; margin: 0 -0.75rem; }
-.board3d-canvas { position: absolute; z-index: -1; }
+.board3d-canvas { position: absolute; z-index: -1; animation: appear 400ms; }
+@keyframes appear { from { opacity: 0; } }
+/* Geser ke samping dipakai untuk menoleh. */
+.table:has(.board3d) { touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; cursor: grab; }
+.table:has(.board3d):active { cursor: grabbing; }
 .board3d .opponent {
   position: absolute;
   width: max-content;
-  gap: 0.1875rem;
-  min-height: 1.625rem;
-  padding: 0 0.125rem 0 0.3125rem;
-  border-width: 1.5px;
-  border-radius: 0.5rem;
+  gap: 0.25rem;
+  min-height: 1.6875rem;
+  padding: 0 0.3125rem 0 0.5625rem;
   translate: -50% -50%;
   font-size: 0.8125rem;
 }
+.look-hint { position: absolute; top: 1.5rem; left: 0.75rem; max-width: calc(100% - 10rem); margin: 0; padding: 0.125rem 0.625rem; border-radius: 1rem; background: rgb(0 0 0 / 0.45); color: #fff; font-size: 0.8125rem; font-weight: 650; pointer-events: none; }
 .board3d .opponent.away { opacity: 1; }
-.board3d .opponent.turn, .board3d .opponent:has(.shout) { z-index: 1; }
-.board3d .opponent .button { min-height: 2.25rem; margin: -0.375rem -0.1875rem; }
-.board3d .count { min-width: 1.125rem; padding: 0.125rem 0.1875rem; }
+.board3d .opponent.turn { z-index: 1; }
+.board3d .count { min-width: 0.9375rem; height: 1.1875rem; font-size: 0.75rem; }
+/* Di luar pandangan: cuma titik di tepi layar, tempat reaksinya mengintip dan panah gilirannya menempel. */
+.board3d .opponent.beyond { min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; animation: none; }
+.beyond.left .emote { left: 1.75rem; }
+.beyond.right .emote { left: -1.75rem; }
+.look-to { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 1.5px solid #fff6da; border-radius: 50%; background: linear-gradient(#ffe391, #f2ac2c); animation: glow 1.2s infinite alternate ease-in-out; cursor: pointer; }
+.look-to::before { content: ''; width: 0.75rem; height: 0.75rem; margin-left: 0.25rem; border: solid #2b160c; border-width: 0 0 0.25rem 0.25rem; border-radius: 0.125rem; rotate: 45deg; animation: nudge 0.8s infinite alternate ease-in-out; }
+@keyframes nudge { to { translate: -0.1875rem 0; } }
+.beyond.left .look-to { translate: calc(50% + 0.5rem) 0; }
+.beyond.right .look-to { translate: calc(-50% - 0.5rem) 0; scale: -1 1; }
 .board3d .hint { font-size: 0.75rem; }
-.spot { position: absolute; display: grid; justify-items: center; align-items: end; aspect-ratio: 1; padding: 0; border: 0; border-radius: var(--radius); background: none; translate: -50% -50%; white-space: nowrap; font-size: 0.8125rem; font-weight: 650; }
-.spot > span:last-child { translate: 0 70%; }
+.spot { position: absolute; display: grid; justify-items: center; align-items: end; min-width: 2.75rem; aspect-ratio: 1; padding: 0; border: 0; border-radius: var(--radius); background: none; translate: -50% -50%; white-space: nowrap; font-size: 0.8125rem; font-weight: 650; }
+.spot > span:last-child { translate: 0 100%; }
 button.spot > span { padding: 0.125rem 0.5rem; border-radius: 1rem; background: var(--surface); }
 button.spot:not(:disabled) > span { background: var(--ink); color: #fff; }
 
 .center { --card-w: clamp(3.25rem, 11dvh, 7rem); display: flex; flex: 1; justify-content: center; align-items: center; gap: 2rem; padding: 0.375rem 0; }
-.pile { display: grid; justify-items: center; gap: 0.5rem; padding: 0; border: 0; background: none; color: #fff; font-size: 0.9375rem; font-weight: 650; }
+.pile { display: grid; justify-items: center; gap: 1rem; padding: 0; border: 0; background: none; color: #fff; font-size: 0.9375rem; font-weight: 650; }
 .pile:disabled { color: rgb(255 255 255 / 0.7); }
 button.pile:not(:disabled) .card { border-radius: calc(var(--card-w) * 0.13); outline: 3px solid #fff; outline-offset: 3px; }
-.color-tag { display: flex; align-items: center; gap: 0.25rem; padding: 0.125rem 0.625rem 0.125rem 0.375rem; border-radius: 1rem; background: var(--paint); color: var(--on-paint); }
-.top-card { animation: land 180ms ease-out; }
-@keyframes land { from { translate: 0 1.5rem; rotate: -6deg; } }
+.color-tag { position: relative; z-index: 1; display: flex; align-items: center; gap: 0.25rem; padding: 0.125rem 0.625rem 0.125rem 0.375rem; border-radius: 1rem; background: var(--paint); color: var(--on-paint); }
+.messy { display: grid; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35)); }
+.messy > span { grid-area: 1 / 1; }
+.top-card { display: block; animation: land 260ms cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+@keyframes land { from { translate: 0 2.5rem; rotate: 40deg; } }
 
 /* Obrolan suara dan reaksi */
 .button.voice { display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
-.button.voice.live { background: var(--green); border-color: var(--green); color: #fff; }
+.button.voice.live { --body: var(--green); --lip: #05512a; color: #fff; }
+.button.voice.live:hover:enabled { --body: var(--green); }
 .button.voice.muted, .button.voice.listening { color: var(--red); }
 .button.voice.connecting .icon { animation: blink 1s infinite alternate; }
 @keyframes blink { to { opacity: 0.3; } }
@@ -174,8 +184,8 @@ button.pile:not(:disabled) .card { border-radius: calc(var(--card-w) * 0.13); ou
 .voice-mark.talking { color: var(--green); }
 .opponent:has(.talking) { box-shadow: 0 0 0 3px var(--green); }
 .emote-picker { position: relative; }
-.emote-choices { position: absolute; top: calc(100% + 0.375rem); right: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.25rem; padding: 0.375rem; border: 1px solid var(--ink); border-radius: var(--radius); background: var(--surface); }
-.emote-choices button { width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 0.375rem; background: none; font-size: 1.5rem; }
+.emote-choices { position: absolute; top: calc(100% + 0.375rem); right: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.25rem; padding: 0.375rem; border-radius: 1.25rem; background: #fff; box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.3); animation: pop 180ms cubic-bezier(0.2, 1.4, 0.4, 1); }
+.emote-choices button { width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 0.875rem; background: none; font-size: 1.5rem; }
 .emote-choices button:hover { background: #eceef3; }
 .emote { position: absolute; bottom: 100%; left: 50%; z-index: 4; translate: -50% 0; font-size: 2.25rem; line-height: 1.1; pointer-events: none; animation: emote 2.4s both; }
 @keyframes emote { 0% { opacity: 0; scale: 0.3; } 10% { opacity: 1; scale: 1.2; } 18%, 80% { opacity: 1; scale: 1; } 100% { opacity: 0; translate: -50% -0.75rem; } }
@@ -185,32 +195,7 @@ button.pile:not(:disabled) .card { border-radius: calc(var(--card-w) * 0.13); ou
 .stepper { display: flex; align-items: center; gap: 0.5rem; font-weight: 650; }
 .stepper > span { flex: 1; }
 .stepper output { min-width: 1.5rem; text-align: center; font-variant-numeric: tabular-nums; }
-.stepper .button { width: 2.75rem; padding: 0; }
-.stepper .button:disabled { border-color: var(--line); color: var(--ink-soft); }
-.auto { display: flex; align-items: center; justify-content: center; gap: 0.75rem; padding: 0 0.75rem; color: #fff; font-weight: 600; }
-details summary { min-height: 2.75rem; align-content: center; cursor: pointer; font-weight: 650; }
-
-/* Menu */
-.modal { width: min(100% - 2rem, 24rem); max-height: calc(100dvh - 2rem); padding: 0; border: 0; border-radius: 1rem; background: var(--surface); color: var(--ink); }
-.modal:has(.rules) { width: min(100% - 2rem, 28rem); }
-.modal::backdrop { background: rgb(23 21 31 / 0.6); }
-.modal-body { display: grid; gap: 0.75rem; padding: 1.25rem; }
-.switch { display: flex; align-items: center; justify-content: space-between; min-height: 2.5rem; font-weight: 650; cursor: pointer; }
-.switch .hint { display: block; }
-.switch input { appearance: none; flex: none; width: 3rem; min-height: 1.75rem; height: 1.75rem; margin: 0; padding: 0; border: 2px solid var(--ink); border-radius: 1rem; background: var(--surface); cursor: pointer; }
-.switch input::before { content: ''; display: block; width: 1.125rem; height: 1.125rem; margin: 0.1875rem; border-radius: 50%; background: var(--ink); transition: translate 120ms; }
-.switch input:checked { background: var(--green); border-color: var(--green); }
-.switch input:checked::before { translate: 1.25rem; background: #fff; }
-.segments { display: flex; margin: 0; padding: 0; border: 0; }
-.segments legend { margin-bottom: 0.375rem; padding: 0; font-weight: 650; }
-.segments label { position: relative; flex: 1 1 0; }
-.segments input { position: absolute; inset: 0; min-height: 0; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.segments span { display: grid; place-items: center; min-height: 2.75rem; padding: 0 0.25rem; border: 2px solid var(--ink); border-right-width: 0; background: var(--surface); font-size: 0.875rem; font-weight: 650; }
-.segments label:first-of-type span { border-radius: var(--radius) 0 0 var(--radius); }
-.segments label:last-of-type span { border-right-width: 2px; border-radius: 0 var(--radius) var(--radius) 0; }
-.segments input:checked + span { background: var(--ink); color: #fff; }
-.segments input:focus-visible + span { outline: 3px solid var(--shout); outline-offset: 2px; z-index: 1; }
-.steps { display: grid; gap: 0.625rem; padding-left: 1.125rem; line-height: 1.4; list-style: decimal; }
+.stepper .button { width: 2.75rem; padding: 0; font-size: 1.25rem; }
 
 /* Gangguan dari penonton */
 .heckles { position: absolute; inset: 0 -0.75rem; z-index: 2; overflow: hidden; pointer-events: none; }
@@ -230,7 +215,6 @@ details summary { min-height: 2.75rem; align-content: center; cursor: pointer; f
 .spectator h2 { margin-bottom: 0.5rem; }
 .heckle-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.375rem; }
 .heckle-buttons .button { flex: 1 1 6rem; padding: 0.25rem 0.5rem; font-size: 0.9375rem; white-space: nowrap; }
-.heckle-buttons .button:disabled { border-color: var(--line); color: var(--ink-soft); }
 
 .timer { display: flex; align-items: center; gap: 0.5rem; width: min(64%, 30rem); margin: 0 auto; color: #fff; font-size: 0.875rem; font-weight: 700; }
 .timer-track { flex: 1; height: 0.5rem; border-radius: 0.25rem; background: rgb(0 0 0 / 0.4); overflow: hidden; }
@@ -240,24 +224,48 @@ details summary { min-height: 2.75rem; align-content: center; cursor: pointer; f
 
 .event { width: fit-content; max-width: 100%; margin: auto auto 0; padding: 0.1875rem 0.875rem; border-radius: 1rem; background: rgb(0 0 0 / 0.5); color: #fff; font-size: 0.9375rem; line-height: 1.4; text-align: center; text-wrap: balance; }
 .event:empty { visibility: hidden; }
-.mine-bar { color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / 0.6); }
+
+/* Kabar giliran di atas tanganmu */
+.turn-card { position: relative; z-index: 2; display: flex; align-items: center; gap: 0.625rem; width: min(100%, 23rem); margin: 0 auto 0.25rem; min-height: 4.25rem; padding: 0.375rem 0.75rem 0.375rem 0.5rem; border: 1.5px solid #c1913f; border-radius: 1.25rem; background: linear-gradient(rgb(84 48 30 / 0.94), rgb(43 22 12 / 0.94)); color: #ffeccb; box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 0.4); }
+.turn-card:has(.timer) { min-height: 5.125rem; }
+.turn-card.mine-now { border-color: #fff6da; background: linear-gradient(#ffe391, #f2ac2c); color: #2b160c; }
+.turn-card.jump-now { border-color: #fff; background: linear-gradient(#f2463f, #b3141d); color: #fff; }
+.turn-face { flex: none; width: 3rem; height: 3rem; overflow: hidden; border: 2px solid #ffd76a; border-radius: 50%; animation: pop 260ms cubic-bezier(0.2, 1.6, 0.4, 1); }
+.turn-face .portrait { width: 118%; margin-left: -9%; }
+.turn-text { flex: 1; min-width: 0; }
+.turn-text h2 { overflow: hidden; font-size: 1.1875rem; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.turn-text .event { width: auto; margin: 0; padding: 0; border-radius: 0; background: none; color: inherit; font-size: 0.8125rem; line-height: 1.25; text-align: left; text-wrap: wrap; }
+.turn-text .timer { width: 100%; margin-top: 0.125rem; color: inherit; }
+.turn-text .timer-track { height: 0.375rem; }
+.turn-text .timer-bar { background: currentColor; }
+.turn-text .timer-seconds { font-size: 0.75rem; line-height: 1; }
+.turn-played { --card-w: 2.375rem; flex: none; rotate: 6deg; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.45)); animation: dealt 320ms cubic-bezier(0.2, 1.3, 0.4, 1); }
+@keyframes dealt { from { opacity: 0; translate: 0 -1.25rem; rotate: -20deg; } }
+.turn-actions { display: grid; flex: none; gap: 0.25rem; max-width: 45%; }
+.turn-actions:empty { display: none; }
+.turn-actions .button { --depth: 0.1875rem; min-height: 2.5rem; padding: 0.1875rem 0.75rem; font-size: 0.9375rem; line-height: 1.15; }
+.turn-actions small { display: block; max-width: 6.5rem; margin: 0 auto; overflow: hidden; font-size: 0.6875rem; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Kartumu, digenggam di bawah layar */
-.mine { container-type: inline-size; margin: 0 -0.75rem; }
-.mine-bar { position: relative; display: flex; align-items: center; justify-content: center; gap: 0.75rem; min-height: 2.75rem; margin-top: -0.5rem; }
-.mine-bar h2 { font-size: 1.375rem; overflow-wrap: anywhere; }
+.mine { position: relative; container-type: inline-size; margin: 0 -0.75rem; }
+.mine > .emote { bottom: calc(100% - 3.25rem); }
 .hand {
-  --card-w: min(var(--hand-card, 14dvh), (100cqw - 1.5rem) / var(--fan-width));
+  --card-w: min(var(--hand-card, 13.5dvh), (100cqw - 1.5rem) / var(--fan-width));
+  /* Tinggi titik jepit jempol dari bawah layar. */
+  --pinch: calc(var(--card-w) * 1.22);
   position: relative;
-  height: calc(var(--card-w) * 2.44);
+  height: calc(var(--card-w) * 2.62);
   transition: translate 300ms;
 }
-/* Sejajar dengan kartu di gambarnya: 160 mm, sedangkan kartu selebar 62 mm. */
-.grip { position: absolute; left: 50%; bottom: calc(var(--card-w) * 0.75); width: calc(var(--card-w) * 160 / 62); translate: -50% 50%; pointer-events: none; }
+/* Gambarnya selebar 120 mm dan mulai 74 mm di kiri dan 134 mm di bawah titik jepit, sedangkan kartu selebar 62 mm. */
+.grip { position: absolute; left: calc(50% - var(--card-w) * 74 / 62); bottom: calc(var(--pinch) - var(--card-w) * 134 / 62); width: calc(var(--card-w) * 120 / 62); pointer-events: none; }
+/* Jempolnya longgar sebentar tiap ada kartu yang keluar atau masuk. */
+.grip.thumb { transform-origin: 40% 48%; animation: regrip 320ms ease-in-out; }
+@keyframes regrip { 45% { rotate: -5deg; } }
 .hand-card {
   --lift: 0;
   position: absolute;
-  bottom: calc(var(--card-w) * 0.75);
+  bottom: calc(var(--pinch) - var(--card-w) * 0.25);
   left: calc(50% - var(--card-w) / 2);
   padding: 0;
   border: 0;
@@ -267,7 +275,7 @@ details summary { min-height: 2.75rem; align-content: center; cursor: pointer; f
   transform-origin: 50% calc(100% + var(--pivot) * var(--card-w));
   transform: rotate(var(--turn)) translateY(calc(var(--lift) * var(--card-w) * -1));
   transition: transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
-  animation: take 260ms calc(min(var(--place), 7) * 40ms) backwards;
+  animation: take 420ms cubic-bezier(0.3, 0.9, 0.3, 1.1) backwards;
 }
 /* Teriakanmu keluar dari balik kartu. */
 .shout-bubble { position: absolute; bottom: calc(var(--card-w) * 1.05); right: max(0.25rem, 50% - var(--card-w) * 2.3); display: grid; place-items: center; width: 7.5rem; padding: 0; border: 0; background: none; color: #fff; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; animation: shout 320ms cubic-bezier(0.2, 1.8, 0.4, 1); }
@@ -276,7 +284,8 @@ details summary { min-height: 2.75rem; align-content: center; cursor: pointer; f
 .shout-bubble span { translate: 0 -12%; }
 .shout-bubble:is(:hover, :focus-visible) { scale: 1.06; }
 @keyframes shout { from { scale: 0.2; } }
-@keyframes take { from { translate: 0 45%; opacity: 0; } }
+/* Kipasnya terbuka dari satu tumpukan, dan kartu baru diselipkan dari atas. */
+@keyframes take { from { transform: rotate(-12deg) translateY(calc(var(--card-w) * -0.35)); } }
 /* Kilap tipis, supaya kartunya tidak terlihat seperti kertas datar. */
 .hand-card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(115deg, rgb(255 255 255 / 0.3), transparent 40%, rgb(0 0 0 / 0.12)); }
 .hand-card:not(:disabled) { --lift: 0.24; }
@@ -284,21 +293,20 @@ details summary { min-height: 2.75rem; align-content: center; cursor: pointer; f
 .my-turn .hand-card:disabled .card { filter: brightness(0.78) saturate(0.8); }
 .table:not(.my-turn, .jump-in) .hand { translate: 0 10%; }
 
-.result { display: grid; gap: 0.75rem; width: min(100%, 34rem); margin: 0 auto 0.75rem; padding: 1rem; border-radius: var(--radius); background: var(--surface); }
-.result h2 { font-size: 1.75rem; }
-
-.picker { width: min(100% - 2rem, 22rem); padding: 1.25rem; border: 0; border-radius: 1rem; background: var(--surface); color: var(--ink); }
-.picker::backdrop { background: rgb(23 21 31 / 0.6); }
-.picker-colors { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin: 0.75rem 0; }
-.picker-color { background: var(--paint); color: var(--on-paint); display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 4rem; border: 0; border-radius: var(--radius); font-weight: 700; }
-
 .notice { position: fixed; top: 0.75rem; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 1.5rem); padding: 0.5rem 1rem; border-radius: var(--radius); background: var(--ink); color: #fff; font-weight: 600; }
 .notice:empty { display: none; }
 
 @media (min-width: 45rem) and (min-height: 40rem) {
-  .table { --hand-card: 17dvh; }
+  .table { --hand-card: 15.5dvh; }
   .board3d .opponent { font-size: 0.9375rem; }
-  .mine-bar h2 { font-size: 1.75rem; }
+  .turn-card { width: 28rem; min-height: 5rem; }
+  .turn-card:has(.timer) { min-height: 6rem; }
+  .turn-text h2 { font-size: 1.5rem; }
+  .turn-text .event { font-size: 0.9375rem; }
+}
+/* Di layar sempit, tombolnya menggantikan gambar kartunya. */
+@media (max-width: 45rem), (max-height: 30rem) {
+  .turn-played:has(+ .turn-actions > *) { display: none; }
 }
 /* HP miring: layarnya pendek, jadi keterangannya pindah ke kiri tanganmu. */
 @media (orientation: landscape) and (max-height: 30rem) {
@@ -306,13 +314,14 @@ details summary { min-height: 2.75rem; align-content: center; cursor: pointer; f
   .board3d { min-height: 11rem; }
   .board { gap: 0.25rem; }
   .opponent { min-height: 1.875rem; font-size: 0.875rem; }
-  .direction { min-height: 1.5rem; margin: 0; }
   .center { --card-w: 10dvh; padding: 0; }
   .pile { gap: 0.25rem; font-size: 0.8125rem; }
-  .table:has(.hand) > :is(.timer, .event), .mine-bar { position: absolute; left: 0.75rem; z-index: 1; width: 13rem; margin: 0; }
-  .table:has(.hand) > .timer { bottom: 3.75rem; }
-  .table:has(.hand) > .event { bottom: 0.5rem; width: fit-content; max-width: 13rem; font-size: 0.8125rem; line-height: 1.3; text-align: left; }
-  .mine-bar { bottom: 5.25rem; flex-wrap: wrap; justify-content: flex-start; min-height: 0; gap: 0.375rem 0.75rem; }
+  .turn-card, .turn-card:has(.timer) { min-height: 0; }
+  .table:has(.hand) > .turn-card { position: absolute; bottom: 0.5rem; left: 0.75rem; width: 15.5rem; margin: 0; }
+  .turn-face { width: 2.5rem; height: 2.5rem; }
+  .turn-card:has(.turn-actions > *) .turn-face { display: none; }
+  .turn-text h2 { font-size: 1.0625rem; }
+  .turn-text .event { font-size: 0.75rem; }
 }
 @media (min-width: 45rem) {
   .tournament { grid-template-columns: 1fr 1fr; }

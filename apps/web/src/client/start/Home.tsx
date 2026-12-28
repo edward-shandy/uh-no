@@ -8,6 +8,8 @@ import help from './help.webp';
 import join from './join.webp';
 import { PATHS } from './paths.ts';
 import room from './room.webp';
+import { say } from '../i18n.ts';
+import { LanguageButton } from '../menu/Language.tsx';
 
 interface Door {
   color: Color;
@@ -32,10 +34,10 @@ export function Home({ onOpen }: { onOpen: (path: string) => void }) {
 
   // Urutannya sama dengan warna di kartu Wild.
   const doors: Door[] = [
-    { color: 'red', path: PATHS.create, title: 'Bikin room', text: 'Main bareng 2–20 orang', image: room },
-    { color: 'blue', path: PATHS.join, title: 'Gabung', text: 'Temanmu sudah punya room', image: join },
-    { color: 'green', path: PATHS.bots, title: 'Lawan bot', text: unfinished ? 'Lanjutkan game yang tadi' : 'Main sendiri, tanpa internet', image: bot },
-    { color: 'yellow', path: PATHS.help, title: 'Cara main', text: 'Semenit langsung paham', image: help },
+    { color: 'red', path: PATHS.create, title: say('Create a room'), text: say('For 2 to 20 people'), image: room },
+    { color: 'blue', path: PATHS.join, title: say('Join'), text: say('Your friend has a room'), image: join },
+    { color: 'green', path: PATHS.bots, title: say('Play bots'), text: unfinished ? say('Continue your last game') : say('Solo, no internet needed'), image: bot },
+    { color: 'yellow', path: PATHS.help, title: say('How to play'), text: say('Learn it in a minute'), image: help },
   ];
   return (
     <main className={`home ${opening ? `opening to-${opening.color}` : ''}`}>
@@ -44,9 +46,9 @@ export function Home({ onOpen }: { onOpen: (path: string) => void }) {
           <path d={BUBBLE} />
           <text x="50" y="51" fontSize="28.5">Uh No<tspan>!</tspan></text>
         </svg>
-        <span>Habiskan kartumu duluan</span>
+        <span>{say('Be first to run out of cards')}</span>
       </h1>
-      <nav aria-label="Menu utama">
+      <nav aria-label={say('Main menu')}>
         {doors.map((door) => (
           <button key={door.color} className={`door ${door.color}`} disabled={opening !== null} onClick={() => setOpening(door)}>
             <span className="door-label"><strong>{door.title}</strong> <span>{door.text}</span></span>
@@ -54,7 +56,7 @@ export function Home({ onOpen }: { onOpen: (path: string) => void }) {
           </button>
         ))}
       </nav>
-      <div className="home-tools"><Menu /></div>
+      <div className="home-tools"><LanguageButton /><Menu /></div>
     </main>
   );
 }

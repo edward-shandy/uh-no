@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { TURN_MS } from '../shared/protocol.ts';
 import { play } from './sound/player.ts';
 import { useNow } from './useNow.ts';
+import { say } from './i18n.ts';
 
 const URGENT_MS = 5000;
 
@@ -15,7 +16,7 @@ export function TurnTimer({ endsAt, audible }: { endsAt: number; audible: boolea
     if (ticking) play('tick');
   }, [ticking, seconds]);
   return (
-    <div className={`timer ${left <= URGENT_MS ? 'urgent' : ''}`} role="timer" aria-label="Sisa waktu giliran">
+    <div className={`timer ${left <= URGENT_MS ? 'urgent' : ''}`} role="timer" aria-label={say('Time left this turn')}>
       <span className="timer-track"><span className="timer-bar" style={{ scale: `${left / TURN_MS} 1` }} /></span>
       <span className="timer-seconds">{seconds}</span>
     </div>

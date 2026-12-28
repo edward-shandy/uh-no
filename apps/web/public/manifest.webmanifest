@@ -1,8 +1,8 @@
 {
   "name": "Uh No!",
   "short_name": "Uh No!",
-  "description": "Game kartu bareng teman atau lawan bot, langsung dari browser.",
-  "lang": "id",
+  "description": "A card game with friends or against bots, right in your browser.",
+  "lang": "en",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

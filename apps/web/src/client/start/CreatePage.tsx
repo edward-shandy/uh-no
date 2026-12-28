@@ -3,6 +3,7 @@ import { NameForm } from '../NameForm.tsx';
 import { saveSession } from '../session.ts';
 import room from './room.webp';
 import { Stage, Talk } from './Stage.tsx';
+import { say } from '../i18n.ts';
 
 export function CreatePage({ onEnter, onBack }: { onEnter: (code: string) => void; onBack: () => void }) {
   const [state, setState] = useState<'ready' | 'busy' | 'failed'>('ready');
@@ -23,10 +24,10 @@ export function CreatePage({ onEnter, onBack }: { onEnter: (code: string) => voi
   return (
     <Stage color="red" onBack={onBack}>
       <Talk image={room}>
-        <h1>Bikin room</h1>
-        <p>Kamu dapat link buat dibagikan. Teman tinggal buka, tanpa daftar.</p>
-        <NameForm submitLabel="Bikin room baru" busy={state === 'busy'} onSubmit={create} />
-        {state === 'failed' && <p role="alert">Room gagal dibuat. Cek koneksimu, atau main lawan bot dulu; itu tidak butuh internet.</p>}
+        <h1>{say('Create a room')}</h1>
+        <p>{say('You get a link to share. Friends just open it, no sign-up.')}</p>
+        <NameForm submitLabel={say('Create new room')} busy={state === 'busy'} onSubmit={create} />
+        {state === 'failed' && <p role="alert">{say('Couldn’t create the room. Check your connection, or play against bots, which needs no internet.')}</p>}
       </Talk>
     </Stage>
   );

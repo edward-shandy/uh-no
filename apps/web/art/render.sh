@@ -11,5 +11,6 @@ for picture in room join bot help; do blend dolls.py $picture "$cards" "$PWD/$cl
 blend dolls.py people "$cards" "$PWD/$client/avatar/people.webp" 160 0.7
 blend dolls.py bots "$cards" "$PWD/$client/avatar/bots.webp" 160 0.9
 blend hand.py "$PWD/$client/hand"
-blend wood.py "$PWD/$client/board/wood.webp" 768
+node room_signs.mjs "$1" "$cards"
+blend room.py "$cards" "$PWD/$client/board/room.webp"
 node icons.mjs

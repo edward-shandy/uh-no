@@ -1,5 +1,5 @@
 import { devices, expect, test, type Browser, type Page } from '@playwright/test';
-import { RawPlayer } from './client.ts';
+import { RawPlayer, nextAction } from './client.ts';
 import { tapCard } from './hand.ts';
 
 const { defaultBrowserType: _, ...phone } = devices['iPhone SE (3rd gen)'];
@@ -10,15 +10,17 @@ test.afterEach(async ({ browser }) => {
 });
 
 /** Tiap pemain punya browser context sendiri, seperti HP yang berbeda. */
-async function openPhone(browser: Browser, path: string): Promise<Page> {
+async function openPhone(browser: Browser, path: string, graphics?: '2d'): Promise<Page> {
   const context = await browser.newContext(phone);
   const page = await context.newPage();
+  if (graphics) await page.addInitScript((value) => localStorage.setItem('uh-no:graphics', value), graphics);
   await page.goto(path);
   return page;
 }
 
-async function startGame(browser: Browser, names: string[]): Promise<Page[]> {
-  const host = await openPhone(browser, '/');
+/** `graphics`: '2d' untuk tes yang tidak soal tampilan meja. Tanpa kartu grafis, beberapa meja 3D sekaligus sangat berat untuk CI. */
+async function startGame(browser: Browser, names: string[], graphics?: '2d'): Promise<Page[]> {
+  const host = await openPhone(browser, '/', graphics);
   await host.getByText('Bikin room').click();
   await host.getByLabel('Namamu').fill(names[0]!);
   await host.getByRole('button', { name: 'Bikin room baru' }).click();
@@ -27,7 +29,7 @@ async function startGame(browser: Browser, names: string[]): Promise<Page[]> {
 
   // Yang kedua mengetik kode, sisanya lewat link.
   const guests = await Promise.all(names.slice(1).map(async (name, i) => {
-    const page = await openPhone(browser, i === 0 ? '/' : `/${code}`);
+    const page = await openPhone(browser, i === 0 ? '/' : `/${code}`, graphics);
     if (i === 0) {
       await page.getByText('Gabung').click();
       await page.getByLabel('Kode room').fill(code.toLowerCase());
@@ -56,7 +58,7 @@ async function takeTurn(page: Page): Promise<void> {
 
 test('4 orang dari HP masing-masing main sampai ada yang menang, lalu lanjut ronde 2', async ({ browser }) => {
   test.setTimeout(240_000);
-  const pages = await startGame(browser, ['Ani', 'Budi', 'Cici', 'Dodi']);
+  const pages = await startGame(browser, ['Ani', 'Budi', 'Cici', 'Dodi'], '2d');
   const over = (page: Page) => page.getByRole('heading', { name: /(menang|juara)!$/ });
 
   for (let step = 0; !(await over(pages[0]!).isVisible()); step++) {
@@ -85,7 +87,7 @@ test('4 orang dari HP masing-masing main sampai ada yang menang, lalu lanjut ron
 
 test('turnamen dari HP: main di meja sendiri, tunggu meja lain, final, juara', async ({ browser }) => {
   test.setTimeout(180_000);
-  const host = await openPhone(browser, '/bikin');
+  const host = await openPhone(browser, '/create');
   await host.getByLabel('Namamu').fill('Ani');
   await host.getByRole('button', { name: 'Bikin room baru' }).click();
   await expect(host.getByText('kamu, host')).toBeVisible();
@@ -97,8 +99,8 @@ test('turnamen dari HP: main di meja sendiri, tunggu meja lain, final, juara', a
   await expect(start).toBeInViewport({ ratio: 1 });
   await start.click();
   await expect(host.getByText('2 teratas lolos')).toBeVisible();
-  await expect(host.locator('.board3d .opponent').first()).toBeVisible();
-  await expectNoOverlap(host, ['.round > *', '.board3d .opponent', '.spot > span:last-child', '.tools', '.timer', '.event', '.mine']);
+  await expect(host.locator('.board3d .opponent:not(.beyond)').first()).toBeVisible();
+  await expectNoOverlap(host, ['.round > *', '.board3d .opponent:not(.beyond)', '.spot > span:last-child', '.tools', '.turn-card', '.mine']);
   await expect(host.locator('.mine')).toBeInViewport({ ratio: 1 });
 
   const late = await openPhone(browser, `/${code}`);
@@ -147,7 +149,7 @@ test('refresh di tengah game: kartu di tangan tetap sama', async ({ browser }) =
 });
 
 test('sinyal hilang tanpa pamit: tersambung lagi dengan kartu yang sama', async ({ browser }) => {
-  const page = await openPhone(browser, '/bikin');
+  const page = await openPhone(browser, '/create');
   let connections = 0;
   let signalLost = false;
   await page.routeWebSocket(/\/ws$/, (socket) => {
@@ -188,18 +190,19 @@ const overlaps = (a: Box, b: Box) =>
   a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5;
 
 /** Satu HP asli, sisanya pemain tanpa browser. */
-async function tableOf(browser: Browser, count: number): Promise<Page> {
-  const page = await openPhone(browser, '/bikin');
+async function tableOf(browser: Browser, count: number): Promise<{ page: Page; others: RawPlayer[] }> {
+  const page = await openPhone(browser, '/create');
   await page.getByLabel('Namamu').fill('Ani');
   await page.getByRole('button', { name: 'Bikin room baru' }).click();
   await expect(page.getByText('kamu, host')).toBeVisible();
   const code = new URL(page.url()).pathname.slice(1);
-  for (let i = 2; i <= count; i++) await RawPlayer.join(code, `Nama panjang ${i}`);
+  const others: RawPlayer[] = [];
+  for (let i = 2; i <= count; i++) others.push(await RawPlayer.join(code, `Nama panjang ${i}`));
   const start = page.getByRole('button', { name: `Mulai dengan ${count} orang` });
   await expect(start).toBeInViewport({ ratio: 1 });
   await start.click();
   await expect(page.locator('.board3d .opponent')).toHaveCount(count - 1);
-  return page;
+  return { page, others };
 }
 
 async function expectNoOverlap(page: Page, selectors: string[]): Promise<void> {
@@ -209,7 +212,8 @@ async function expectNoOverlap(page: Page, selectors: string[]): Promise<void> {
       return { name: element.textContent, x, y, width, height };
     }),
   )))).flat();
-  expect(boxes.length).toBeGreaterThan(selectors.length);
+  // Yang tidak selalu ada: panah giliran, petunjuk menggeser, dan lawan kalau semuanya di luar pandangan.
+  expect(boxes.length).toBeGreaterThanOrEqual(selectors.length - 2);
   for (const [i, a] of boxes.entries()) {
     expect(a.x, a.name!).toBeGreaterThanOrEqual(0);
     expect(a.x + a.width, a.name!).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -219,19 +223,69 @@ async function expectNoOverlap(page: Page, selectors: string[]): Promise<void> {
 
 for (const count of [2, 3, 5, 8, 10]) {
   test(`meja 3D ${count} orang di HP kecil: tidak ada label yang tertimpa atau terpotong`, async ({ browser }) => {
-    const page = await tableOf(browser, count);
-    await expectNoOverlap(page, ['.board3d .opponent', '.spot > span:last-child', '.tools', '.timer', '.event', '.mine']);
+    const { page } = await tableOf(browser, count);
+    await expectNoOverlap(page, ['.board3d .opponent:not(.beyond)', '.look-to', '.look-hint', '.spot > span:last-child', '.tools', '.turn-card', '.mine']);
     await expect(page.locator('.hand-card').last()).toBeInViewport({ ratio: 1 });
     const narrowest = await page.locator('.board3d .opponent-name').evaluateAll((all) => Math.min(...all.map((name) => name.clientWidth)));
     expect(narrowest).toBeGreaterThanOrEqual(28);
   });
 }
 
+test('geser layar untuk menoleh ke tetangga', async ({ browser }) => {
+  const { page } = await tableOf(browser, 10);
+  const out = page.locator('.board3d .opponent.beyond');
+  const neighbour = page.locator('.board3d .opponent').last();
+  const drag = async (by: number) => {
+    await page.mouse.move(187 - by / 2, 200);
+    await page.mouse.down();
+    await page.mouse.move(187 + by / 2, 200, { steps: 8 });
+    await page.mouse.up();
+  };
+  await expect(neighbour).toHaveClass(/beyond right/);
+  await expect(page.getByText('Geser untuk melihat sekeliling')).toBeVisible();
+  await drag(300);
+  await drag(300);
+  await expect(neighbour).not.toHaveClass(/beyond/);
+  await expect(page.getByText('Geser untuk melihat sekeliling')).toHaveCount(0);
+  await expect(page.locator('.board3d .opponent').first()).toHaveClass(/beyond left/);
+  await expectNoOverlap(page, ['.board3d .opponent:not(.beyond)', '.look-to', '.tools', '.turn-card', '.mine']);
+
+  // Panah di keyboard sama dengan menggeser.
+  const before = await out.count();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => out.count()).not.toBe(before);
+});
+
+test('giliran orang yang tidak terlihat dikabarkan, dan panahnya menoleh ke dia', async ({ browser }) => {
+  const { page, others } = await tableOf(browser, 10);
+  // Nama yang tidak terlihat tidak ditampilkan, tapi giliran dan kartunya tetap dikabarkan.
+  await expect(page.locator('.board3d .beyond .opponent-name')).toHaveCount(0);
+  const arrow = page.getByRole('button', { name: /^Lihat Nama panjang/ });
+  for (let i = 0; i < 12 && !(await arrow.isVisible()); i++) {
+    const turnId = others[0]!.view.game!.turnId;
+    const player = others.find(({ view }) => view.youId === turnId);
+    const { seq } = others[0]!.view.event!;
+    if (player) player.act(nextAction(player.view));
+    else {
+      const keep = page.getByRole('button', { name: 'Simpan kartu' });
+      await (await keep.isVisible() ? keep : page.getByRole('button', { name: 'Ambil kartu' })).click();
+    }
+    await others[0]!.until(() => others[0]!.view.event!.seq !== seq);
+    const { view } = others[0]!;
+    const name = view.players.find(({ id }) => id === view.game!.turnId)!.name;
+    await expect(page.locator('.turn-card h2')).toHaveText(name === 'Ani' ? 'Giliranmu!' : new RegExp(`^(Giliran ${name}|Kartumu sama.*)$`));
+    await page.waitForTimeout(700);
+  }
+  await arrow.click();
+  await expect(page.locator('.board3d .opponent.turn')).toBeVisible();
+  await expect(arrow).toHaveCount(0);
+});
+
 test('mode 2D dengan 10 orang juga muat, dan pilihannya diingat', async ({ browser }) => {
-  const page = await tableOf(browser, 10);
+  const { page } = await tableOf(browser, 10);
   await chooseGraphics(page, '2D');
   await expect(page.locator('.board3d')).toHaveCount(0);
-  await expectNoOverlap(page, ['.opponent', '.pile', '.tools', '.timer', '.event', '.mine']);
+  await expectNoOverlap(page, ['.opponent', '.pile', '.tools', '.turn-card', '.mine']);
   await expect(page.locator('.hand-card').last()).toBeInViewport({ ratio: 1 });
 
   await page.reload();
@@ -241,7 +295,7 @@ test('mode 2D dengan 10 orang juga muat, dan pilihannya diingat', async ({ brows
 
 for (const [speed, wait] of Object.entries({ lambat: 60, 'sangat lambat': 500 })) {
   test(`perangkat ${speed} dipindah ke 2D sendiri, kecuali sengaja memilih 3D`, async ({ browser }) => {
-    const page = await openPhone(browser, '/bikin');
+    const page = await openPhone(browser, '/create');
     // Pura-pura tiap gambar butuh `wait` ms lebih lama.
     await page.addInitScript((ms) => {
       const next = requestAnimationFrame.bind(window);
@@ -283,7 +337,7 @@ for (const [speed, wait] of Object.entries({ lambat: 60, 'sangat lambat': 500 })
 }
 
 test('tanpa WebGL langsung memakai 2D', async ({ browser }) => {
-  const page = await openPhone(browser, '/bikin');
+  const page = await openPhone(browser, '/create');
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null;
   });
@@ -299,15 +353,19 @@ test('tanpa WebGL langsung memakai 2D', async ({ browser }) => {
 });
 
 test('penonton mengganggu meja, dan pemain tetap bisa main di baliknya', async ({ browser }) => {
-  const [host, guest] = (await startGame(browser, ['Ani', 'Budi'])) as [Page, Page];
-  const watcher = await openPhone(browser, new URL(host.url()).pathname);
+  const [host, guest] = (await startGame(browser, ['Ani', 'Budi'], '2d')) as [Page, Page];
+  const watcher = await openPhone(browser, new URL(host.url()).pathname, '2d');
   await watcher.getByLabel('Namamu').fill('Cici');
   await watcher.getByRole('button', { name: 'Gabung' }).click();
   const smoke = watcher.getByRole('button', { name: 'Kasih asap' });
   await expect(smoke).toBeInViewport({ ratio: 1 });
   await smoke.click();
-  await Promise.all([host, guest, watcher].map((page) => expect(page.locator('.heckle.smoke')).toBeVisible()));
-  await expect(host.getByText('Cici bikin asap!')).toBeVisible();
+  // Asapnya cuma tampil sebentar, jadi ketiganya dilihat bersamaan.
+  await Promise.all([
+    expect(host.getByText('Cici bikin asap!')).toBeVisible(),
+    expect(guest.getByText('Cici bikin asap!')).toBeVisible(),
+    expect(watcher.getByText('Kamu bikin asap!')).toBeVisible(),
+  ]);
   await expect(smoke).toBeDisabled();
 
   await host.getByRole('button', { name: 'Ambil kartu' }).click({ timeout: 1500 });
@@ -317,7 +375,7 @@ test('penonton mengganggu meja, dan pemain tetap bisa main di baliknya', async (
 });
 
 test('suara berbunyi setelah layar disentuh, dan pilihan senyap diingat', async ({ browser }) => {
-  const page = await openPhone(browser, '/bikin');
+  const page = await openPhone(browser, '/create');
   await page.addInitScript(() => {
     const original = AudioContext.prototype.createGain;
     const counter = window as unknown as { sounds: number };
@@ -373,7 +431,7 @@ test('reaksi muncul di layar teman, di sebelah pengirimnya', async ({ browser })
 });
 
 test('dua orang dan bot: bot jalan sendiri, dan main otomatis bisa dinyalakan lalu dimatikan', async ({ browser }) => {
-  const host = await openPhone(browser, '/bikin');
+  const host = await openPhone(browser, '/create');
   await host.getByLabel('Namamu').fill('Ani');
   await host.getByRole('button', { name: 'Bikin room baru' }).click();
   for (const count of ['1', '2']) {

@@ -2,11 +2,12 @@ import { Component, Suspense, lazy, type ReactNode } from 'react';
 import { Board2D } from './Board2D.tsx';
 import { supports3D, useGraphics } from '../graphics.ts';
 import type { BoardProps } from './OpponentTag.tsx';
+import { say } from '../i18n.ts';
 
 /** Three.js cukup besar, jadi baru diunduh saat mejanya dibuka. */
 const Board3D = lazy(async () => {
-  const [{ Board3D }, { loadTextures }] = await Promise.all([import('./Board3D.tsx'), import('./cardTexture.ts')]);
-  await loadTextures();
+  const [{ Board3D }, { loadTextures }, { loadRoom }] = await Promise.all([import('./Board3D.tsx'), import('./cardTexture.ts'), import('./room.ts')]);
+  await Promise.all([loadTextures(), loadRoom()]);
   return { default: Board3D };
 });
 
@@ -17,7 +18,7 @@ export function Board({ children, tools, ...props }: BoardProps & { children: Re
   return (
     <div className="board">
       <div className="tools">{tools}</div>
-      {droppedTo2D && <p className="hint" role="status">Animasi 3D tersendat di perangkat ini, jadi dipindah ke 2D.</p>}
+      {droppedTo2D && <p className="hint" role="status">{say('3D is too slow on this device, so the table is now 2D.')}</p>}
       {grade === '2d' || !supports3D() ? flat : (
         <FallbackOnError fallback={flat}>
           <Suspense fallback={flat}><Board3D {...props} grade={grade} /></Suspense>

@@ -1,17 +1,17 @@
 import type { CSSProperties } from 'react';
 import type { HeckleKind } from '../../shared/protocol.ts';
-import { HECKLE_EVENTS } from '../text.ts';
+import { describeHeckle } from '../text.ts';
 import type { Heckle } from '../useRoom.ts';
 
 /** Tidak bisa disentuh dan hanya menutupi meja, jadi kartu di tangan dan tombol tetap bisa dipakai. */
-export function HeckleOverlay({ heckle, nameOf }: { heckle: Heckle | null; nameOf: (id: string) => string }) {
+export function HeckleOverlay({ heckle, youId, nameOf }: { heckle: Heckle | null; youId: string; nameOf: (id: string) => string }) {
   return (
     <div className="heckles" aria-live="polite">
       {heckle && (
         <div key={heckle.id} className={`heckle ${heckle.kind}`}
           style={{ '--x': `${heckle.x * 100}%`, '--y': `${heckle.y * 100}%` } as CSSProperties}>
           <HeckleArt kind={heckle.kind} />
-          <span className="heckle-name">{nameOf(heckle.playerId)} {HECKLE_EVENTS[heckle.kind]}</span>
+          <span className="heckle-name">{describeHeckle(heckle.kind, heckle.playerId === youId, nameOf(heckle.playerId))}</span>
         </div>
       )}
     </div>

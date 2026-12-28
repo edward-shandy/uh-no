@@ -7,7 +7,8 @@ Pictures: people and bots (one row with all of them), room, join, bot and help (
 Everything is in the coordinates of the 3D table: x right, y up, z towards the viewer."""
 import json, math, os, sys
 import bpy, bmesh, numpy as np
-from mathutils import Euler, Matrix, Vector
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOOKS = json.load(open(os.path.join(HERE, "../src/client/avatar/looks.json")))
@@ -189,28 +190,83 @@ def on_face(x, y, lift=0.0):
     return x, y, math.sqrt(HEAD ** 2 - x ** 2 - (y - HEAD_Y) ** 2) + lift
 
 
-def card(where, name, width):
+def card_outline(width):
     height, r = width * 1.4, width * 0.13
     corners = [(sx * (width / 2 - r), sy * (height / 2 - r), start) for sx, sy, start in
                ((1, 1, 0), (-1, 1, math.pi / 2), (-1, -1, math.pi), (1, -1, 3 * math.pi / 2))]
-    outline = [(x + r * math.cos(a), y + r * math.sin(a), 0) for x, y, start in corners for a in np.linspace(start, start + math.pi / 2, 10)]
+    return [(x + r * math.cos(a), y + r * math.sin(a), 0) for x, y, start in corners for a in np.linspace(start, start + math.pi / 2, 10)]
+
+
+def card(where, name, width):
+    outline = card_outline(width)
     thing = add("card", outline, [tuple(range(len(outline)))], where, printed(name), smooth=False)
     uv = thing.data.uv_layers.new()
     for loop in thing.data.loops:
         x, y, _ = outline[loop.vertex_index]
-        uv.data[loop.index].uv = x / width + 0.5, y / height + 0.5
+        uv.data[loop.index].uv = x / width + 0.5, y / (width * 1.4) + 0.5
     thing.data.materials.append(vinyl("#ffffff"))
     solid = thing.modifiers.new("thick", "SOLIDIFY")
     solid.thickness, solid.offset, solid.material_offset, solid.material_offset_rim = width * 0.018, -1, 1, 1
 
 
-def fan(where, names, width, spread=13, gap=0.2):
-    """Cards held at the bottom, turned around a point below them. The last one is in front."""
-    pivot = width * gap / math.radians(spread)
-    for i, name in enumerate(names):
-        angle = math.radians((len(names) - 1) / 2 - i) * spread
-        card(where @ Matrix.Translation((0, -pivot, i * width * 0.035)) @ Matrix.Rotation(angle, 4, "Z")
-             @ Matrix.Translation((0, pivot + width * 0.6, 0)), name, width)
+class Fan:
+    """Cards turned around a point below them, the last one in front. `at` is their place in the doll's coordinates.
+    `hands` tells where along the lower edge the left (-1) and right (1) hand hold them. `shown` cards face the viewer,
+    so of the hand only the thumb is in front; otherwise the thumb is behind and the fingers are in front."""
+    def __init__(self, at, names, width, hands, spread=13, gap=0.2, shown=False):
+        self.at, self.names, self.width, self.hands, self.shown = at, names, width, hands, shown
+        pivot = width * gap / math.radians(spread)
+        self.places = [Matrix.Translation((0, -pivot, i * width * 0.035)) @ Matrix.Rotation(math.radians((len(names) - 1) / 2 - i) * spread, 4, "Z")
+                       @ Matrix.Translation((0, pivot + width * 0.6, 0)) for i in range(len(names))]
+        self.front, self.back = (len(names) - 1) * width * 0.035, -width * 0.018
+
+    def draw(self, where):
+        for place, name in zip(self.places, self.names):
+            card(where @ self.at @ place, name, self.width)
+
+    def edge(self, x, reach):
+        """The lowest point of the cards within `reach` of x."""
+        lowest = []
+        for place in self.places:
+            points = [place @ Vector(p) for p in card_outline(self.width)]
+            for a, b in zip(points, points[1:] + points[:1]):
+                lowest += [a.y + (b.y - a.y) * t for t in np.linspace(0, 1, 40) if abs(a.x + (b.x - a.x) * t - x) <= reach]
+        return min(lowest)
+
+
+PALM = (0.118, 0.112, 0.1)
+
+
+def grip(where, fan, side, x, paint):
+    """A hand under and behind the cards, whose fingers or thumb curl around the lower edge to the front.
+    Returns the middle of the palm in the doll's coordinates, for the arm."""
+    here = where @ fan.at
+    palm = Vector((x, fan.edge(x, 0.1) - 0.035, fan.back - PALM[2] - 0.012))
+    part(here, "ball", None, palm, PALM, paint=paint)
+    thumb = [(x - side * 0.02, 0.047, 0.15, -side * 0.05)]
+    fingers = [(x + (i - 1.5) * 0.062, 0.034, 0.115 - 0.012 * abs(i - 1.3), 0) for i in range(4)]
+    for at, thick, long, lean in thumb if fan.shown else fingers:
+        low, front = fan.edge(at, thick + abs(lean)) - thick - 0.006, fan.front + thick + 0.006
+        cord(here, [(at, palm.y - 0.02, palm.z + 0.03), (at, low - 0.004, fan.back - 0.01), (at, low, (fan.back + front) / 2),
+                    (at + lean * 0.2, low + thick * 0.9, front + 0.012), (at + lean, low + long, front + 0.004)], thick, paint)
+    return fan.at @ palm
+
+
+def check_cards():
+    """Nothing may go through a card."""
+    bpy.context.view_layer.update()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    def tree(thing):
+        shape = thing.evaluated_get(depsgraph)
+        mesh = shape.to_mesh()
+        found = BVHTree.FromPolygons([thing.matrix_world @ v.co for v in mesh.vertices], [tuple(f.vertices) for f in mesh.polygons])
+        shape.to_mesh_clear()
+        return found
+    things = [(thing.name, tree(thing)) for thing in scene.objects if thing.type in ("MESH", "CURVE")]
+    for i, (name, shape) in enumerate(things):
+        for other, more in things[i + 1:]:
+            if ("card" in name or "card" in other) and shape.overlap(more):
+                raise SystemExit(f"{name} goes through {other}")
 
 
 # Dolls
@@ -225,11 +281,14 @@ def smooth(points, steps=10):
 
 
 BODY = lathe(smooth(LOOKS["body"]))
-HANDS_LOW = [(-0.13, 0.16, 0.66), (0.13, 0.16, 0.66)]
 
 
-def doll(kind, index, at=(0, 0, 0), facing=0, tilt=0, cards=("back",) * 5, hands=HANDS_LOW, held=None, fan_width=0.4, mouth="smile"):
-    """`hands`: where both hands are, or None for an arm that is not visible. `held`: where the cards are."""
+def in_hands():
+    return Fan(Matrix.Translation((0, 0.2, 0.76)) @ Matrix.Rotation(math.radians(-12), 4, "X"), ["back"] * 5, 0.4, {-1: -0.15, 1: 0.15})
+
+
+def doll(kind, index, at=(0, 0, 0), facing=0, tilt=0, fans=None, free={}, mouth="smile"):
+    """`fans`: the cards it holds. `free`: where a hand without cards is, by side (-1 is left, 1 is right)."""
     color = LOOKS["colors"][index]
     where = Matrix.Translation(at) @ Matrix.Rotation(math.radians(facing), 4, "Y")
     add("body", *BODY, where, vinyl(color, 0.55))
@@ -259,20 +318,17 @@ def doll(kind, index, at=(0, 0, 0), facing=0, tilt=0, cards=("back",) * 5, hands
             cord(head, [on_face(x, y, 0.002) for x, y in ((-0.07, 0.94), (0, 0.912), (0.07, 0.94))], 0.0105, vinyl("#6b2a20"))
         else:
             laugh(head)
-    for side, hand in zip((-1, 1), hands):
-        if hand is None:
-            continue
-        x, y, z = hand
+    hands = dict(free)
+    for hand in free.values():
+        part(where, "ball", None, hand, (0.118, 0.112, 0.11), paint=hand_paint)
+    for fan in [in_hands()] if fans is None else fans:
+        fan.draw(where)
+        for side, x in fan.hands.items():
+            hands[side] = grip(where, fan, side, x, hand_paint)
+    for side, (x, y, z) in hands.items():
         out = 0.16 if y < 0.5 else 0.3
         elbow = ((side * 0.36 + x) / 2 + side * out, min((0.42 + y) / 2 - 0.13, 0.25), (0.05 + z) / 2 + 0.04)
-        cord(where, [(side * 0.3, 0.43, 0.04), elbow, hand], 0.098, arm_paint)
-        part(where, "ball", None, hand, (0.118, 0.112, 0.11), paint=hand_paint)
-    if cards:
-        fan(where @ (held or Matrix.Translation((0, 0.1, 0.6)) @ Matrix.Rotation(math.radians(-12), 4, "X")), cards, fan_width)
-        # Fingers over the cards
-        if not held:
-            for x in (-0.19, -0.12, -0.05, 0.05, 0.12, 0.19):
-                part(where, "ball", None, (x, 0.215, 0.745), (0.035, 0.07, 0.035), paint=hand_paint)
+        cord(where, [(side * 0.3, 0.43, 0.04), elbow, (x, y, z)], 0.09, arm_paint)
 
 
 def laugh(head):
@@ -349,6 +405,7 @@ if picture in ("people", "bots"):
     for index in range(10):
         before = set(scene.objects)
         doll("bot" if picture == "bots" else "person", index)
+        check_cards()
         shoot(1.5, -0.13, 1.82, 420, f"{OUT}.png")
         image = bpy.data.images.load(f"{OUT}.png")
         w, h = image.size
@@ -371,16 +428,19 @@ else:
         Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(turn), 4, "Z") @ Matrix.Rotation(math.radians(lean), 4, "X"))
     if picture == "room":
         width, top = 3.5, 2.02
-        doll("person", 1, (-1.12, 0.02, -0.25), 16, 4)
-        doll("person", 6, (1.16, 0.02, -0.25), -16, -4)
-        doll("person", 2, (0, 0, 0.35), 0, 3, mouth="laugh", hands=[(-0.13, 0.16, 0.66), (0.72, 1.16, 0.34)], cards=None)
-        fan(turned(0.72, 1.17, 0.66, -9, -4), ["wild4"], 0.5)
-        fan(turned(-0.13, 0.1, 0.95), ["back"] * 4, 0.4)
+        doll("person", 1, (-1.16, 0.02, -0.5), 16, 4)
+        doll("person", 6, (1.22, 0.02, -0.5), -16, -4)
+        doll("person", 2, (0, 0, 0.35), 0, 3, mouth="laugh", fans=[
+            Fan(turned(0.72, 1.17, 0.42, -9, -4), ["wild4"], 0.5, {1: 0}, shown=True),
+            Fan(turned(-0.13, 0.2, 0.76), ["back"] * 4, 0.4, {-1: 0})])
     elif picture == "join":
         width, top = 3.1, 1.9
-        doll("person", 5, (-0.38, 0, 0.2), 10, 5, mouth="laugh", hands=[(-0.78, 1.16, 0.3), (0.16, 0.18, 0.64)], cards=None)
-        part(Matrix.Translation((-0.38, 0, 0.2)) @ Matrix.Rotation(math.radians(10), 4, "Y"), "ball", None, (-0.68, 1.22, 0.32),
-             (0.045, 0.07, 0.045), (0, 0, -0.6), paint=skin(LOOKS["people"][5]["skin"]))
+        doll("person", 5, (-0.38, 0, 0.2), 10, 5, mouth="laugh", free={-1: (-0.78, 1.16, 0.3), 1: (0.16, 0.18, 0.64)}, fans=[])
+        # The waving hand: four fingers and a thumb
+        waving = Matrix.Translation((-0.38, 0, 0.2)) @ Matrix.Rotation(math.radians(10), 4, "Y") @ Matrix.Translation((-0.78, 1.16, 0.3)) @ Matrix.Rotation(0.12, 4, "Z")
+        for x, long, lean in ((-0.082, 0.17, -0.035), (-0.028, 0.2, -0.012), (0.028, 0.195, 0.012), (0.08, 0.165, 0.035)):
+            cord(waving, [(x * 0.8, 0.03, 0.01), (x + lean * 0.5, 0.11, 0.03), (x + lean, long, 0.025)], 0.036, skin(LOOKS["people"][5]["skin"]))
+        cord(waving, [(0.05, -0.03, 0.04), (0.12, 0.0, 0.06), (0.16, 0.07, 0.06)], 0.038, skin(LOOKS["people"][5]["skin"]))
         doll("person", 7, (0.86, 0.02, -0.15), -14, -5)
     elif picture == "bot":
         width, top = 3.5, 1.86
@@ -389,7 +449,8 @@ else:
         doll("bot", 1, (0, 0, 0.35), 0, 3)
     else:
         width, top = 2.7, 1.78
-        doll("person", 9, (0, 0, 0), 0, -4, mouth="laugh", hands=[(-0.16, 0.0, 0.86), (0.16, 0.0, 0.86)], cards=None)
-        fan(turned(0, 0.0, 0.7, 0, -8), ["skip", "draw2", "wild", "seven", "reverse"], 0.56, spread=18, gap=0.36)
+        doll("person", 9, (0, 0, 0), 0, -4, mouth="laugh", fans=[
+            Fan(turned(0, 0.17, 0.78, 0, -8), ["skip", "draw2", "wild", "seven", "reverse"], 0.52, {-1: -0.22, 1: 0.22}, spread=18, gap=0.36, shown=True)])
+    check_cards()
     shoot(width, -0.3, top, 1100, OUT)
 print("saved", OUT, os.path.getsize(OUT) // 1024, "KB")

@@ -1,6 +1,6 @@
-import { PerspectiveCamera, Vector3 } from 'three';
+import view from './views.json';
 
-/** Posisi semua benda di meja 3D dan titiknya di layar. Kameranya diam, jadi cukup dihitung sekali per ukuran layar. */
+/** Posisi semua benda di meja 3D, dan titiknya di layar saat kamu menoleh. */
 
 export type Point = readonly [x: number, y: number, z: number];
 
@@ -8,13 +8,21 @@ export interface Label {
   x: number;
   y: number;
   maxWidth: number;
+  /** Orangnya di luar layar, di balik tepi ini. */
+  edge: 'left' | 'right' | null;
 }
 
 export interface Seat {
   position: Point;
   /** Rotasi supaya avatar menghadap tengah meja. */
   facing: number;
-  label: Label;
+  /** Seberapa jauh kamu harus menoleh ke kanan untuk menatapnya, dalam radian. */
+  yaw: number;
+}
+
+export interface Spot {
+  x: number;
+  y: number;
 }
 
 /** Letak bagian meja yang berisi pemain, di dalam kanvas yang memenuhi layar. */
@@ -29,32 +37,53 @@ export interface Frame {
 
 export interface BoardLayout {
   frame: Frame;
-  table: { rx: number; rz: number };
-  camera: { position: Point; target: Point };
+  /** Kamera ada di matamu: `focal` piksel di belakang layar, menatap lurus ke titik `center`. */
+  camera: { position: Point; pitch: number; focal: number; center: Spot };
+  /** Sejauh ini kamu bisa menoleh, dalam radian. */
+  maxYaw: number;
   seats: Seat[];
-  drawPile: { x: number; y: number };
-  discard: { x: number; y: number };
-  /** Titik di atas meja yang di layar terlihat tepat di tanganmu. */
-  hand: Point;
+  piles: { draw: Point; discard: Point };
   /** Lebar satu kartu meja di layar. */
   cardWidth: number;
 }
 
-export const FOV = 30;
-export const CARD = { width: 1.2, height: 1.68 };
-export const DRAW_PILE: Point = [-0.85, 0, 0.1];
-export const DISCARD: Point = [0.85, 0, 0.1];
+/** Yang ikut bergerak di layar saat kamu menoleh. */
+export interface Sight {
+  labels: Label[];
+  drawPile: Spot;
+  discard: Spot;
+}
+
+/**
+ * Satu satuan = 30 cm. Kartu di meja, di tangan lawan, dan di tanganmu sama besar; di layar bedanya hanya karena jaraknya.
+ * Lebarnya 9 cm, seperti kartu UNO besar, supaya angkanya masih terbaca dari jarak 1 meter.
+ */
+export const CARD = { width: 0.3, height: 0.42 };
 export const AVATAR_TOP = 1.95;
+/** Ukuran badan lawan: kepalanya kira-kira 40 cm di atas meja, dan muat di jatah duduk 60 cm per orang. */
+export const AVATAR_SIZE = 0.85;
 
-const TABLE_SIZE = 2.5;
-const SEAT_GAP = 0.6;
-const HAND_HEIGHT = 1;
+/** Pemain duduk sedikit lebih rendah dari meja, jadi yang terlihat mulai dari dadanya. */
+const SEAT_DROP = 0.2;
+const PILE_GAP = 0.38;
+const SEAT_GAP = 0.62;
+/** Kartu di tanganmu kira-kira 33 cm dari mata. */
+const HAND_DISTANCE = 1.1;
 const LABEL_HEIGHT = 28;
-const VIEW_DIRECTION = new Vector3(0, 1.05, 1).normalize();
+/** Cukup untuk nama pendek dan jumlah kartunya. */
+const LABEL_WIDTH = 74;
+/** Jarak titik tengah label dari tepi layar. */
+const LABEL_MARGIN = 34;
+/** Di layar lebar, tanganmu dan kabar gilirannya hanya memakai bagian tengah sejauh ini ke tiap sisi. */
+const HAND_REACH = 400;
+const LABEL_DROP = 9;
+/** Kepala tidak bisa menoleh lebih jauh dari ini tanpa memutar badan. */
+const MAX_YAW = 75;
+const MIN_YAW = 55;
 
-/** Tepi meja: persegi bersudut bulat. Sudut 0 = kanan, π/2 = belakang, 3π/2 = depan (tempatmu). */
+/** Tepi meja: oval yang sisinya sedikit lebih lurus. Sudut 0 = kanan, π/2 = belakang, 3π/2 = depan (tempatmu). */
 export function tableEdge(angle: number, rx: number, rz: number): { x: number; z: number } {
-  const curve = (value: number) => Math.sign(value) * Math.sqrt(Math.abs(value));
+  const curve = (value: number) => Math.sign(value) * Math.abs(value) ** 0.86;
   return { x: rx * curve(Math.cos(angle)), z: -rz * curve(Math.sin(angle)) };
 }
 
@@ -75,107 +104,102 @@ export function alongEdge(from: number, to: number, fractions: number[], rx: num
   });
 }
 
-/** Lawan mengisi sisi kiri, belakang, dan kanan, searah jarum jam dari tempatmu. */
-function seatFractions(count: number): number[] {
-  if (count === 1) return [0.5];
-  const inset = count === 2 ? 0.3 : count === 3 ? 0.17 : count <= 5 ? 0.08 : 0;
-  return Array.from({ length: count }, (_, i) => inset + ((1 - 2 * inset) * i) / (count - 1));
+const PITCH = (view.pitch * Math.PI) / 180;
+
+/** Arah pandang ke sebuah titik, sebagai kemiringan ke kanan dan ke atas dari arah lurus ke depan. */
+function see([x, y, z]: Point, yaw = 0) {
+  const [up, away] = [y - view.eye.y, view.eye.z - z];
+  const right = x * Math.cos(yaw) - away * Math.sin(yaw);
+  const ahead = away * Math.cos(yaw) + x * Math.sin(yaw);
+  const depth = ahead * Math.cos(PITCH) - up * Math.sin(PITCH);
+  return { x: right / depth, y: (ahead * Math.sin(PITCH) + up * Math.cos(PITCH)) / depth, depth };
 }
 
+/**
+ * Matamu tidak pernah pindah dari kursimu; ukuran layar hanya menentukan seberapa besar pemandangannya digambar.
+ * Titik di layar = `center` + `focal` × arah pandang, jadi panorama dari art/room.py selalu pas dengan benda 3D-nya.
+ */
 export function computeLayout(seatCount: number, frame: Frame): BoardLayout {
-  const { width, height } = frame;
-  const aspect = width / height;
-  // Layar lebar mendapat meja lebar, layar tinggi mendapat meja panjang.
-  const rx = TABLE_SIZE * Math.min(Math.max(aspect * 0.85, 1), 2.1);
-  const rz = TABLE_SIZE * Math.min(Math.max(1.12 / aspect, 1), 1.5);
+  const { width, height, top, screenHeight } = frame;
+  const { eye, table: { rx, rz }, piles } = view;
 
-  const FRONT_LEFT = Math.PI * 1.13;
-  const FRONT_RIGHT = -Math.PI * 0.13;
-  const places = alongEdge(FRONT_LEFT, FRONT_RIGHT, seatFractions(seatCount), rx + SEAT_GAP, rz + SEAT_GAP).map(
-    ({ x, z }) => ({ position: [x, 0, z] as Point, facing: Math.atan2(-x, -z) }),
-  );
-
-  const front = rz * 0.88;
-  const corners: Point[] = [[-rx, 0, front], [rx, 0, front], [0, 0, front], [-rx, 0, -rz], [rx, 0, -rz]];
-  const camera = fitCamera([...corners, ...places.flatMap(({ position: [x, , z] }) => [[x - 0.6, AVATAR_TOP + 0.15, z], [x + 0.6, AVATAR_TOP + 0.15, z]] as Point[])], aspect);
-  const toScreen = ([x, y, z]: Point) => {
-    const point = new Vector3(x, y, z).project(camera.camera);
-    return { x: ((point.x + 1) / 2) * width, y: ((1 - point.y) / 2) * height };
-  };
-
-  const labels = placeLabels(places.map(({ position: [x, , z] }) => toScreen([x, 0.05, z])), width, height);
-
-  const eye = camera.camera.position;
-  const toHand = new Vector3(0, 1 - (2 * (frame.screenHeight * 0.84 - frame.top)) / height, 0.5).unproject(camera.camera).sub(eye);
-  const hand = eye.clone().addScaledVector(toHand, (HAND_HEIGHT - eye.y) / toHand.y);
-
-  const left = toScreen([DISCARD[0] - CARD.width / 2, 0, DISCARD[2]]);
-  const right = toScreen([DISCARD[0] + CARD.width / 2, 0, DISCARD[2]]);
-  return {
-    frame,
-    table: { rx, rz },
-    camera: { position: camera.camera.position.toArray(), target: camera.target.toArray() },
-    seats: places.map((place, i) => ({ ...place, label: labels[i]! })),
-    drawPile: toScreen(DRAW_PILE),
-    discard: toScreen(DISCARD),
-    hand: hand.toArray(),
-    cardWidth: right.x - left.x,
-  };
-}
-
-/** Kamera sedekat mungkin dengan semua titik tetap terlihat dan berada di tengah. */
-function fitCamera(points: Point[], aspect: number) {
-  const camera = new PerspectiveCamera(FOV, aspect, 0.1, 100);
-  const target = new Vector3();
-  const vectors = points.map(([x, y, z]) => new Vector3(x, y, z));
-  let distance = 40;
-  for (let i = 0; i < 12; i++) {
-    camera.position.copy(target).addScaledVector(VIEW_DIRECTION, distance);
-    camera.lookAt(target);
-    camera.updateMatrixWorld();
-    const projected = vectors.map((vector) => vector.clone().project(camera));
-    const ys = projected.map((point) => point.y);
-    const [low, high] = [Math.min(...ys), Math.max(...ys)];
-    const halfHeight = Math.tan((FOV * Math.PI) / 360) * distance;
-    const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-    target.addScaledVector(up, ((low + high) / 2) * halfHeight);
-    const extent = Math.max((high - low) / 2, ...projected.map((point) => Math.abs(point.x)));
-    distance *= extent / 0.97;
-  }
-  camera.position.copy(target).addScaledVector(VIEW_DIRECTION, distance);
-  camera.lookAt(target);
-  camera.updateMatrixWorld();
-  return { camera, target };
-}
-
-/** Geser label yang nyaris bertumpuk, lalu beri tiap label lebar terbesar yang tidak menimpa tetangganya. */
-function placeLabels(anchors: { x: number; y: number }[], width: number, height: number): Label[] {
-  const widest = Math.min(140, width * 0.26);
-  const margin = Math.min(widest, 76) / 2 + 2;
-  const labels = anchors.map(({ x, y }) => ({
-    x: Math.min(Math.max(x, margin), width - margin),
-    y,
-    maxWidth: widest,
+  // Semua orang, termasuk kamu, duduk berjarak sama mengelilingi meja, searah jarum jam dari tempatmu.
+  const fractions = Array.from({ length: seatCount }, (_, i) => (i + 1) / (seatCount + 1));
+  const seats = alongEdge(1.5 * Math.PI, -0.5 * Math.PI, fractions, rx + SEAT_GAP, rz + SEAT_GAP).map(({ x, z }) => ({
+    position: [x, -SEAT_DROP, z] as Point, facing: Math.atan2(-x, -z), yaw: Math.atan2(x, eye.z - z),
   }));
 
-  // Dari belakang ke depan: yang lebih dekat ke layar turun sedikit kalau sebagian tertutup.
-  const backToFront = labels.toSorted((a, b) => a.y - b.y);
-  backToFront.forEach((label, i) => {
-    for (const behind of backToFront.slice(0, i)) {
-      const gap = label.y - behind.y;
-      const sameRow = gap < LABEL_HEIGHT / 3;
-      if (!sameRow && gap < LABEL_HEIGHT && Math.abs(label.x - behind.x) < widest) label.y = behind.y + LABEL_HEIGHT;
-    }
-    label.y = Math.min(label.y, height - LABEL_HEIGHT / 2);
+  // Kepala orang di seberang dan kedua tumpukan kartu harus muat di atas tanganmu.
+  const highest = see([0, AVATAR_TOP * AVATAR_SIZE - SEAT_DROP + 0.2, -rz - SEAT_GAP]).y;
+  const lowest = see([0, 0, piles + CARD.height / 2]).y;
+  // HP miring terlalu pendek untuk memperlihatkan dindingnya juga; kartunya lebih penting.
+  const headroom = height * (height < 250 ? 0.06 : 0.19);
+  const focal = Math.min(width * 1.08, (height - 34 - headroom) / (highest - lowest), screenHeight * 0.9);
+  // Kalau lebarnya yang membatasi, sisa tingginya dibagi: sebagian di atas kepala mereka, sebagian di depan tanganmu.
+  const spare = height - 34 - headroom - (highest - lowest) * focal;
+  const center = { x: width / 2, y: height - 30 + lowest * focal - spare * 0.3 };
+
+  // Menoleh secukupnya: sampai tetanggamu di tengah layar, dan tidak melewati tepi panorama.
+  const farthest = Math.max(...seats.map(({ yaw }) => Math.abs(yaw)));
+  const down = (screenHeight - top - center.y) / focal;
+  const corner = Math.atan2(width / 2 / focal, Math.cos(PITCH) - down * Math.sin(PITCH));
+  return {
+    frame,
+    camera: { position: [0, eye.y, eye.z], pitch: PITCH, focal, center },
+    maxYaw: Math.min(Math.max(farthest, (MIN_YAW * Math.PI) / 180), (MAX_YAW * Math.PI) / 180, (view.picture.side * Math.PI) / 180 - corner),
+    seats,
+    piles: { draw: [-PILE_GAP, 0, piles], discard: [PILE_GAP, 0, piles] },
+    cardWidth: (CARD.width / see([0, 0, piles]).depth) * focal,
+  };
+}
+
+/** Tempat label dan tumpukan kartu di layar saat kamu menoleh sejauh `yaw`. */
+export function sightAt({ camera: { focal, center }, frame: { width, height, screenHeight, top }, seats, piles }: BoardLayout, yaw: number): Sight {
+  const toScreen = (point: Point) => {
+    const { x, y, depth } = see(point, yaw);
+    return { x: depth > 0.1 ? center.x + x * focal : NaN, y: center.y - y * focal };
+  };
+
+  const widest = Math.min(150, width * 0.3);
+  const labels = seats.map((seat): Label => {
+    // Label ada di meja, di depan pemainnya. Tetangga yang sangat dekat dilihat dari atas, jadi labelnya di dadanya.
+    const [x, , z] = seat.position;
+    const near = Math.min(Math.max((3.4 - Math.hypot(x, z - view.eye.z)) / 1.2, 0), 1);
+    const mix = (table: number, chest: number) => table + (chest - table) * near;
+    const seen = ({ x, y }: Spot) => x > LABEL_MARGIN * 0.6 && x < width - LABEL_MARGIN * 0.6 && y < (Math.abs(x - center.x) > HAND_REACH ? screenHeight - top - 40 : height);
+    // Kalau badannya terpotong tepi layar tapi kartunya terlihat, namanya ikut kartunya.
+    const spot = [
+      toScreen([mix(x * 0.86, x), mix(0.05, 0.3), mix(z * 0.8, z)]),
+      toScreen([x + Math.sin(seat.facing) * 0.5, 0.1, z + Math.cos(seat.facing) * 0.5]),
+    ].find(seen);
+    if (!spot) return seat.yaw > yaw ? { x: width, y: height * 0.72, maxWidth: 0, edge: 'right' } : { x: 0, y: height * 0.72, maxWidth: 0, edge: 'left' };
+    return { x: Math.min(Math.max(spot.x, LABEL_MARGIN), width - LABEL_MARGIN), y: spot.y + LABEL_DROP, maxWidth: widest, edge: null };
   });
 
-  for (const label of labels) {
-    for (const other of labels) {
-      if (other !== label && Math.abs(label.y - other.y) < LABEL_HEIGHT - 1) {
-        label.maxWidth = Math.min(label.maxWidth, Math.abs(label.x - other.x) - 3);
-      }
+  // Yang terlihat dan bertabrakan turun satu baris, berselang-seling.
+  const seen = labels.filter(({ edge }) => !edge);
+  [...seen.filter((_, i) => i % 2 === 0), ...seen.filter((_, i) => i % 2 === 1)].forEach((label, i, order) => {
+    const near = order.slice(0, i).filter((other) => Math.abs(other.x - label.x) < LABEL_WIDTH).sort((a, b) => a.y - b.y);
+    for (const other of near) if (Math.abs(other.y - label.y) < LABEL_HEIGHT) label.y = other.y + LABEL_HEIGHT;
+  });
+  for (const label of seen) {
+    for (const other of seen) {
+      if (other !== label && Math.abs(label.y - other.y) < LABEL_HEIGHT - 1) label.maxWidth = Math.min(label.maxWidth, Math.abs(label.x - other.x) - 3);
     }
-    label.maxWidth = Math.min(label.maxWidth, 2 * Math.min(label.x, width - label.x));
+    label.maxWidth = Math.min(label.maxWidth, 2 * Math.min(label.x, width - label.x) - 2);
   }
-  return labels;
+
+  return { labels, drawPile: toScreen(piles.draw), discard: toScreen(piles.discard) };
 }
+
+/** Titik di atas meja yang di layar terlihat tepat di tanganmu, ke mana pun kamu menoleh. */
+export function handAt({ camera: { focal, center }, frame: { screenHeight, top } }: BoardLayout, yaw: number): Point {
+  const down = (screenHeight * 0.84 - top - center.y) / focal;
+  const [up, ahead] = [-Math.sin(PITCH) - down * Math.cos(PITCH), Math.cos(PITCH) - down * Math.sin(PITCH)];
+  const reach = HAND_DISTANCE / Math.hypot(up, ahead);
+  return [Math.sin(yaw) * ahead * reach, view.eye.y + up * reach, view.eye.z - Math.cos(yaw) * ahead * reach];
+}
+
+export const TABLE = view.table;
+/** Bagian pandangan yang ada di panorama ruangan, dalam derajat: ke tiap sisi, ke atas, dan ke bawah. */
+export const PANORAMA = view.picture;

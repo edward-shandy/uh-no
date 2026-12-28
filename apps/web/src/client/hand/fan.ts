@@ -1,19 +1,21 @@
-/** Kipas kartu di tangan. Semua panjang dalam satuan lebar kartu. */
+/** Kipas kartu di tangan. Semua panjang dalam satuan lebar kartu. Angkanya juga dipakai art/hand_check.py. */
 
 const CARD_HEIGHT = 1.4;
-/** Selebar ini tiap kartu tetap terlihat di balik kartu sesudahnya, supaya angka di sudutnya terbaca. */
-const STRIP = 0.27;
-/** Tinggi angka itu dari bawah kartu. */
+/** Titik jepit jempol, dari bawah kartu. Kartu berputar dari sini, seperti kipas kartu sungguhan. */
+export const PINCH = 0.25;
+/** Paling sedikit selebar ini tiap kartu terlihat di balik kartu sesudahnya, supaya masih bisa disentuh. */
+const STRIP = 0.17;
+/** Tinggi bagian yang terlihat itu dari bawah kartu. */
 const STRIP_AT = 1.1;
-const MAX_STEP = 10;
-const MAX_SPREAD = 76;
+const MAX_STEP = 18;
+const MAX_SPREAD = 104;
 /** Kartu yang bisa dibuang mendapat jarak lebih besar, supaya gampang disentuh di HP. */
-const PLAYABLE_ROOM = 1.7;
+const PLAYABLE_ROOM = 1.5;
 
 export interface Fan {
   /** Kemiringan tiap kartu, dalam derajat. */
   angles: number[];
-  /** Jarak dari bawah kartu ke titik putarnya. */
+  /** Jarak dari bawah kartu ke titik putarnya; negatif kalau titiknya di dalam kartu. */
   pivot: number;
   /** Lebar seluruh kipas. */
   width: number;
@@ -24,7 +26,8 @@ export function fanOf(playable: readonly boolean[]): Fan {
   const gaps = Math.max(playable.length - 1, 1);
   const spread = Math.min(gaps * MAX_STEP, MAX_SPREAD);
   const radians = (degrees: number) => (degrees * Math.PI) / 180;
-  const pivot = STRIP / radians(spread / gaps) - STRIP_AT;
+  // Kartunya terlalu banyak untuk satu titik jepit: bagian bawahnya ikut melebar.
+  const pivot = Math.max(STRIP / radians(spread / gaps) - STRIP_AT, -PINCH);
   const side = radians(playable.length > 1 ? spread / 2 : 0);
 
   const room = playable.map((can) => (can ? PLAYABLE_ROOM : 1));

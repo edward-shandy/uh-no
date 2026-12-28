@@ -3,6 +3,7 @@ import { UiIcon } from '../icons.tsx';
 import type { PlayerView } from '../../shared/protocol.ts';
 import { VOICE_TEXT } from '../text.ts';
 import { voiceSupported, type Voice, type VoiceSnapshot } from './voice.ts';
+import { say } from '../i18n.ts';
 
 const SILENT: VoiceSnapshot = { state: 'off', linking: false, talking: new Set() };
 const SnapshotContext = createContext(SILENT);
@@ -29,11 +30,9 @@ export function VoiceButton({ voice, wide = false }: { voice: Voice | null; wide
   );
 }
 
-/** Untuk menu: keluar dari obrolan, karena tombol mikrofonnya hanya membisukan. */
-export function LeaveVoiceButton({ voice }: { voice: Voice | null }) {
-  const { state } = use(SnapshotContext);
-  if (!voice || state === 'off') return null;
-  return <button className="button" onClick={() => voice.leave()}>Keluar dari obrolan suara</button>;
+/** Untuk menu: tombol mikrofonnya hanya membisukan, jadi keluar dari obrolan ada di sana. */
+export function useInVoice(): boolean {
+  return use(SnapshotContext).state !== 'off';
 }
 
 /** Mikrofon kecil di sebelah nama yang ikut obrolan; menyala saat orangnya bicara. */
@@ -41,7 +40,7 @@ export function VoiceMark({ player }: { player: Pick<PlayerView, 'voice'> | unde
   const { talking } = use(SnapshotContext);
   if (player?.voice == null) return null;
   return (
-    <span className={`voice-mark ${talking.has(player.voice) ? 'talking' : ''}`} role="img" aria-label="Ikut obrolan suara">
+    <span className={`voice-mark ${talking.has(player.voice) ? 'talking' : ''}`} role="img" aria-label={say('In the voice chat')}>
       <UiIcon name="mic" />
     </span>
   );

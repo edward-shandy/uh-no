@@ -22,23 +22,6 @@
 @keyframes rise { from { translate: 0 25%; opacity: 0; } }
 @keyframes pop { from { scale: 0.85; opacity: 0; } }
 
-/* Tombol utama: setumpuk kartu yang turun saat ditekan */
-.button.play {
-  --pile: 0 1px 0 var(--line), 0 2px 0 #fff, 0 3px 0 var(--line), 0 4px 0 #fff, 0 5px 0 var(--line);
-  min-height: 3.375rem;
-  margin-bottom: 0.4375rem;
-  border: 3px solid #fff;
-  border-radius: 0.875rem;
-  background: var(--paint) padding-box;
-  color: var(--on-paint);
-  font-size: clamp(1rem, 4.6vw, 1.1875rem);
-  font-weight: 800;
-  box-shadow: var(--pile), 0 6px 0 #fff, 0 7px 0 var(--line), 0 0.75rem 1rem rgb(0 0 0 / 0.25);
-  transition: translate 80ms, box-shadow 80ms;
-}
-.button.play:active:enabled { translate: 0 4px; box-shadow: 0 1px 0 var(--line), 0 2px 0 #fff, 0 3px 0 var(--line), 0 0.375rem 0.5rem rgb(0 0 0 / 0.25); }
-.button.play:disabled { background-color: #73727d; color: #fff; }
-
 /* Panel dan balon ucapan */
 .panel, .say { background: #fff; color: var(--ink); }
 .panel { display: grid; gap: 0.75rem; padding: 0.875rem; border-radius: 1.5rem; box-shadow: 0 0.25rem 1.5rem rgb(0 0 0 / 0.22); }
@@ -99,12 +82,13 @@
 .home-logo text { fill: var(--ink); font-weight: 800; letter-spacing: -0.02em; text-anchor: middle; }
 .home-logo tspan { fill: var(--red); }
 .home-logo > span { position: absolute; inset: 60% 0 auto; font-size: 5.6cqw; font-weight: 700; letter-spacing: 0; line-height: 1; rotate: -7deg; }
-.home-tools { position: absolute; top: 0.625rem; right: 0.625rem; z-index: 2; }
+.home-tools { position: absolute; top: 0.625rem; right: 0.625rem; z-index: 2; display: flex; gap: 0.5rem; }
 
 .door-label { position: absolute; z-index: 1; display: grid; gap: 0.25rem; max-width: calc(var(--cx) - var(--lean-x) - 1.5rem); font-size: clamp(0.875rem, 2.6vmin, 1.25rem); font-weight: 600; line-height: 1.25; }
+.door-label :is(strong, span) { text-wrap: balance; }
 .door-label strong { font-size: clamp(1.5rem, 5.5vmin, 3rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
 .door.red .door-label { top: 1rem; left: 1rem; }
-.door.blue .door-label { top: 1rem; left: calc(var(--cx) - var(--lean-x) + 1rem); max-width: calc(100% - var(--cx) + var(--lean-x) - 5rem); }
+.door.blue .door-label { top: 4.375rem; left: calc(var(--cx) - var(--lean-x) + 1.25rem); max-width: calc(100% - var(--cx) + var(--lean-x) - 2rem); }
 .door.green .door-label { top: calc(var(--cy) + var(--logo) * 0.62); left: 1rem; }
 .door.yellow .door-label { top: calc(var(--cy) + var(--logo) * 0.62); left: calc(var(--cx) + 1.75rem); }
 .door img { position: absolute; height: 21dvh; animation: rise 520ms cubic-bezier(0.2, 0.9, 0.3, 1); }
@@ -134,7 +118,7 @@
 .invite .code-cards > span { height: clamp(3rem, 8dvh, 4.75rem); }
 .share { display: flex; gap: 0.5rem; }
 .share input { min-width: 0; }
-.share .button { display: flex; align-items: center; gap: 0.375rem; border-radius: 0.875rem; }
+.share .button { display: flex; align-items: center; gap: 0.375rem; }
 .lobby h2 { margin-bottom: 0.5rem; }
 .players { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.625rem 0.5rem; }
 .players li { position: relative; display: grid; align-content: start; justify-items: center; min-width: 0; font-size: 0.8125rem; line-height: 1.15; text-align: center; animation: pop 260ms cubic-bezier(0.2, 1.4, 0.4, 1); }
@@ -152,7 +136,7 @@
 
 /* Cara main */
 .lesson { flex: 1; display: grid; align-content: center; gap: 1rem; width: min(100%, 78rem); margin: 0 auto; padding: 0 0.75rem 1rem; }
-.lesson .play { justify-self: center; min-width: min(100%, 18rem); background-color: var(--ink); color: #fff; }
+.lesson .play { --paint: var(--ink); --on-paint: #fff; --lip: #000; justify-self: center; min-width: min(100%, 18rem); }
 .lesson > img { grid-area: 1 / 1; justify-self: end; width: min(48vw, 16rem); margin: -2.75rem 0 -1.5rem; animation: rise 420ms cubic-bezier(0.2, 0.9, 0.3, 1); }
 .lesson > h1 { grid-area: 1 / 1; align-self: end; }
 .lesson > .rules { z-index: 1; }
@@ -189,8 +173,9 @@
   .door.green .door-label { top: auto; right: calc(100% - var(--cx) - var(--lean-x) + 3.5vmin); bottom: 4.5vmin; left: auto; text-align: right; }
   .door.yellow .door-label { top: auto; bottom: 4.5vmin; left: calc(var(--cx) + var(--lean-x) + 3.5vmin); }
   .door.red img, .door.green img { left: 1vw; height: 41dvh; translate: none; }
-  .door.green img { height: 36dvh; }
+  .door.green img { height: 32dvh; }
   .door.blue img, .door.yellow img { right: 1vw; left: auto; height: 41dvh; translate: none; }
+  .door.yellow img { height: 34dvh; }
 
   .lobby { grid-template-columns: minmax(15rem, 25rem) 1fr; grid-template-rows: 1fr auto; align-items: center; gap: 1.25rem clamp(1rem, 4vw, 4rem); width: min(100%, 90rem); margin: 0 auto; padding: 0 clamp(0.75rem, 3vw, 2rem) 1.25rem; }
   .invite { padding: clamp(0.75rem, 3vmin, 1.5rem); }
@@ -208,7 +193,7 @@
   .lineup:has(li:nth-child(4)) { --row: round(up, var(--bots) / 2, 1); --rows: 2; }
   .versus .hint { text-align: center; }
 }
-@media (min-width: 44rem) {
+@media (min-width: 41rem) {
   .versus .panel, .lobby .panel { grid-template-columns: 1fr auto; align-items: center; gap: 0 1.5rem; padding: 0.75rem 1.25rem; text-align: left; }
   .versus .panel .hint { grid-column: 1 / -1; }
   .panel .play { min-width: clamp(13rem, 25vw, 17rem); }
@@ -223,4 +208,23 @@
   .lesson .rules li { grid-template-columns: 7.5rem 1fr; padding-block: 1rem; }
   .lesson .rule-cards { --card-w: 3.75rem; }
   .lesson .rule-cards > * + * { margin-left: -1.875rem; }
+}
+
+/* HP kecil: rapatkan jaraknya supaya formulirnya muat tanpa digeser. */
+@media (max-height: 42rem) {
+  .talk { grid-template-rows: minmax(auto, 1fr) minmax(5.5rem, min(45dvh, 72dvh - 19rem)); gap: 1.25rem; }
+  .talk .say { gap: 0.5rem; padding: 1rem; }
+  .talk .form { gap: 0.75rem; }
+  .talk .code-cards > span { height: 3.25rem; }
+}
+@media (max-height: 26rem) and (min-aspect-ratio: 1 / 1) {
+  .talk { grid-template-columns: minmax(0, 1fr) minmax(21rem, 1fr); grid-template-rows: 1fr; }
+  .stage-bar + .talk { margin-top: -3.75rem; padding-right: 4.5rem; }
+  .talk .say { gap: 0.375rem; padding: 0.75rem 1rem; }
+  .talk .form { gap: 0.5rem; }
+}
+@media (min-width: 41rem) and (max-width: 48rem) {
+  .versus .panel { gap: 0 1rem; padding-inline: 1rem; }
+  .versus .panel .play { min-width: 0; padding-inline: 0.875rem; }
+  .versus .panel .bots { grid-template-columns: auto minmax(10.5rem, 1fr); gap: 0.875rem; }
 }
