@@ -50,8 +50,6 @@ function rig(room: Room, turn: number, hands: Record<string, Card[]>, top?: Card
   // Mematikan lalu menyalakan main otomatis tidak perlu; cukup susun ulang rencananya lewat jeda.
   return { ...room, tables: [{ ...table, game, plans: [] }] };
 }
-/** Paksa rencana disusun ulang setelah `rig`. */
-const replanned = (room: Room) => setAuto(setAuto(room, HOST, true, NOW), HOST, false, NOW);
 const red = (id: number, value: number): Card => ({ id, kind: 'number', color: 'red', value });
 
 describe('bot di room', () => {
@@ -120,15 +118,6 @@ describe('bot di room', () => {
     if (gameOf(after).winnerId === null) expect(now).toBe(caught.at);
   });
 
-  test('bot normal ikut rebutan, bot mudah tidak', () => {
-    const plansFor = (level: BotLevel) => {
-      const room = start(roomWith(1, 1, level), 1);
-      return replanned(rig(room, 0, { 'bot-1': [red(901, 5), red(902, 1)] }, red(900, 5))).tables[0]!.plans;
-    };
-    expect(plansFor('normal').map((plan) => plan.kind)).toEqual(['jumpIn']);
-    expect(plansFor('easy')).toEqual([]);
-  });
-
   test('main lawan bot tanpa batas waktu: hanya bot yang dijadwalkan', () => {
     const room = start(roomWith(1, 3, 'normal', false), 1);
     expect(viewFor(room, HOST, peopleIds(1), NOW).game!.turnMsLeft).toBeNull();
@@ -171,7 +160,7 @@ describe('main otomatis', () => {
     expect(back.tables[0]!.plans).toEqual([]);
   });
 
-  test('hanya jalan di gilirannya: tidak merebut dan tidak menangkap', () => {
+  test('hanya jalan di gilirannya: tidak menangkap', () => {
     const room = setAuto(start(roomWith(2, 0), 2), 'id-2', true, NOW);
     const turn = seatIds(room).indexOf(HOST);
     const rigged = rig(room, turn, { [HOST]: [red(901, 1)], 'id-2': [red(902, 5), red(903, 5)] }, red(900, 5));

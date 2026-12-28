@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  BOT_LEVELS, applyAction, botJumpIn, botTurn, createGame, legalActions, timeoutTurn,
+  BOT_LEVELS, applyAction, botTurn, createGame,
   type BotLevel, type Card, type GameState,
 } from '../src/index.ts';
 import { initRandom, nextRandom, shuffle } from '../src/random.ts';
@@ -88,17 +88,6 @@ describe('bot', () => {
     expect(botTurn(state, 'b', 'hard', 0)).toBeNull();
     expect(botTurn({ ...state, winnerId: 'b' }, 'a', 'hard', 0)).toBeNull();
     expect(botTurn(state, 'orang lain', 'hard', 0)).toBeNull();
-  });
-
-  test('menyela hanya dengan kartu yang persis sama, dan hanya di luar giliran', () => {
-    const state = createGame(['a', 'b'], [1, 2, 3, 4]);
-    const same = { ...state.discardPile.at(-1)!, id: 999 };
-    const [a, b] = state.players;
-    const rigged = { ...state, players: [{ ...a!, hand: [same, ...a!.hand] }, { ...b!, hand: [...b!.hand, same] }] };
-    expect(botJumpIn(rigged, 'b')).toEqual({ type: 'play', playerId: 'b', cardId: 999 });
-    expect(legalActions(rigged, 'b')).toContainEqual(botJumpIn(rigged, 'b'));
-    expect(botJumpIn(rigged, 'a')).toBeNull();
-    expect(botJumpIn(timeoutTurn(rigged), 'b')).toBeNull();
   });
 
   test('menyerang lawan yang hampir menang', () => {

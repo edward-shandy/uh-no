@@ -2,6 +2,7 @@ import type { ClientMessage, RoomError } from '../shared/protocol.ts';
 import { EmoteContext, type Emotes } from './emote/emotes.tsx';
 import { Lobby } from './Lobby.tsx';
 import { Menu } from './menu/Menu.tsx';
+import { Pulse } from './pulse/Pulse.tsx';
 import { Table } from './Table.tsx';
 import { Tournament } from './Tournament.tsx';
 import { errorText } from './text.ts';
@@ -37,18 +38,19 @@ export function RoomScreen({
     <Menu voice={voice} onLeave={onLeave} onRestart={onRestart}
       auto={isPlaying ? { on: me?.auto ?? false, set: (on) => send({ type: 'auto', on }) } : undefined} />
   );
+  const pulse = <Pulse online={onRestart === undefined} />;
   // Di babak pertama, yang tidak sedang main melihat papan semua meja.
   const showBoard = tournament?.stage === 'heats' && (!game || game.result);
   return (
     <VoiceProvider voice={voice}>
       <EmoteContext value={emotes}>
         {showBoard ? (
-          <Tournament view={view} tournament={tournament} receivedAt={receivedAt} tools={<><VoiceButton voice={voice} />{menu}</>} />
+          <Tournament view={view} tournament={tournament} receivedAt={receivedAt} tools={<>{pulse}<VoiceButton voice={voice} />{menu}</>} />
         ) : game ? (
           <Table view={view} game={game} receivedAt={receivedAt} heckle={heckle} heckleReadyAt={heckleReadyAt} send={send}
-            tools={<><VoiceButton voice={voice} />{menu}</>} social={onRestart === undefined} />
+            tools={<>{pulse}<VoiceButton voice={voice} />{menu}</>} social={onRestart === undefined} />
         ) : (
-          <Lobby view={view} send={send} voice={voice} tools={menu} />
+          <Lobby view={view} send={send} voice={voice} tools={<>{pulse}{menu}</>} />
         )}
       </EmoteContext>
       <div className="notice" role="status">

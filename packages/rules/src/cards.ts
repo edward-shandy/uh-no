@@ -35,12 +35,6 @@ export function cardPoints(card: Card): number {
   return isWild(card) ? 50 : 20;
 }
 
-/** Rebutan hanya untuk kartu yang persis sama. Kartu pilih warna tidak ikut karena tidak punya warna sendiri. */
-export function canJumpIn(card: Card, top: Card): boolean {
-  if (isWild(card) || isWild(top) || card.color !== top.color || card.kind !== top.kind) return false;
-  return card.kind !== 'number' || top.kind !== 'number' || card.value === top.value;
-}
-
 export function canPlayOn(card: Card, top: Card, activeColor: Color): boolean {
   if (isWild(card)) return true;
   if (card.color === activeColor) return true;

@@ -2,7 +2,7 @@ import { ADVANCE_PER_TABLE } from '@uh-no/rules';
 import type { HeckleKind, RoomEvent, RoomView } from '../../shared/protocol.ts';
 
 export type SoundName =
-  | 'start' | 'turn' | 'tick' | 'play' | 'jumpIn' | 'draw' | 'penalty' | 'ready' | 'caught' | 'timeout' | 'win' | 'over'
+  | 'start' | 'turn' | 'tick' | 'play' | 'draw' | 'penalty' | 'ready' | 'caught' | 'timeout' | 'win' | 'over'
   | HeckleKind;
 
 const EVENT_SOUNDS: Record<RoomEvent['kind'], SoundName | null> = {
@@ -17,7 +17,7 @@ export function soundCues(before: RoomView | null, after: RoomView): SoundName[]
 
   const { event, game, youId } = after;
   if (event && event.seq !== before.event?.seq) {
-    const sound = event.jumpIn ? 'jumpIn' : EVENT_SOUNDS[event.kind];
+    const sound = EVENT_SOUNDS[event.kind];
     if (sound) cues.push(sound);
     if (event.kind === 'play' && event.drew.some(({ playerId }) => playerId === youId)) cues.push('penalty');
   }

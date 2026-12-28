@@ -4,6 +4,7 @@ import {
   type ClientMessage, type HeckleKind, type RoomError, type RoomView, type ServerMessage,
 } from '../shared/protocol.ts';
 import type { Emotes } from './emote/emotes.tsx';
+import { setPing } from './pulse/store.ts';
 import { loadSession, saveSession } from './session.ts';
 import { Voice } from './voice/voice.ts';
 
@@ -53,6 +54,7 @@ export function useRoom(code: string, name: string) {
 
   useEffect(() => {
     let attempt = 0;
+    let pingedAt = 0;
     let lastId = 0;
     let myId = '';
     let hideHeckle: ReturnType<typeof setTimeout> | undefined;
@@ -74,14 +76,15 @@ export function useRoom(code: string, name: string) {
       };
       socket.onmessage = (event) => {
         // Pesan apa pun membuktikan koneksinya masih hidup.
-        clearTimeout(pongDeadline);
-        if (event.data === PONG) return;
+        stopWaiting();
+        if (event.data === PONG) return setPing(Math.round(performance.now() - pingedAt));
         const message = JSON.parse(event.data as string) as ServerMessage;
         if (message.type === 'joined') {
           attempt = 0;
           myId = message.playerId;
           saveSession(code, { name, token: message.token });
           setOnline(true);
+          checkAlive();
           call.roomJoined();
         } else if (message.type === 'state') {
           setSnapshot({ view: message.view, receivedAt: Date.now() });
@@ -120,6 +123,7 @@ export function useRoom(code: string, name: string) {
           setEnded(reason);
         } else {
           setOnline(false);
+          setPing(null);
           retry = setTimeout(connect, Math.min(500 * 2 ** attempt++, MAX_RETRY_DELAY));
         }
       };
@@ -127,8 +131,9 @@ export function useRoom(code: string, name: string) {
 
     /** Lepas socket lama tanpa menunggu onclose, yang bisa telat lama kalau jaringannya sudah mati. */
     function abandon() {
+      setPing(null);
       clearTimeout(retry);
-      clearTimeout(pongDeadline);
+      stopWaiting();
       const socket = socketRef.current;
       if (!socket) return;
       socket.onopen = socket.onmessage = socket.onclose = null;
@@ -136,12 +141,19 @@ export function useRoom(code: string, name: string) {
       socketRef.current = null;
     }
 
+    function stopWaiting() {
+      clearTimeout(pongDeadline);
+      pongDeadline = undefined;
+    }
+
     function checkAlive() {
       const socket = socketRef.current;
       if (socket?.readyState === WebSocket.CONNECTING) return;
       if (socket?.readyState !== WebSocket.OPEN) return connect();
+      // Masih menunggu jawaban yang tadi; menghitung ulang dari awal hanya menunda ketahuannya.
+      if (pongDeadline !== undefined) return;
+      pingedAt = performance.now();
       socket.send(PING);
-      clearTimeout(pongDeadline);
       pongDeadline = setTimeout(() => {
         setOnline(false);
         connect();

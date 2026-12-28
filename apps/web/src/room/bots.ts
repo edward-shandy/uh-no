@@ -1,5 +1,5 @@
 import {
-  botJumpIn, botTurn, legalActions,
+  botTurn, legalActions,
   type Action, type BotLevel, type GameState,
 } from '@uh-no/rules';
 
@@ -8,7 +8,7 @@ import {
 /** Sesuatu yang akan dilakukan kursi itu kalau waktunya tiba dan keadaannya belum berubah. */
 export interface Plan {
   readonly playerId: string;
-  readonly kind: 'turn' | 'jumpIn' | 'ready' | 'catch';
+  readonly kind: 'turn' | 'ready' | 'catch';
   /** Pembeda kesempatan baru dari kesempatan yang sama. Untuk `catch` isinya id sasarannya. */
   readonly about: string;
   readonly at: number;
@@ -16,14 +16,13 @@ export interface Plan {
 
 export interface Driver {
   readonly level: BotLevel;
-  /** Main otomatis hanya jalan di gilirannya dan menekan "Uh No!"; ia tidak ikut rebutan atau menangkap. */
+  /** Main otomatis hanya jalan di gilirannya dan menekan "Uh No!"; ia tidak menangkap siapa pun. */
   readonly onlyOwnTurn: boolean;
 }
 
-/** Jeda [tercepat, terlama] sebelum bertindak, supaya terlihat wajar dan pemain sempat bereaksi. null: tidak pernah. */
-const DELAYS: Record<Plan['kind'], Record<BotLevel, readonly [number, number] | null>> = {
+/** Jeda [tercepat, terlama] sebelum bertindak, supaya terlihat wajar dan pemain sempat bereaksi. */
+const DELAYS: Record<Plan['kind'], Record<BotLevel, readonly [number, number]>> = {
   turn: { easy: [1000, 1900], normal: [900, 1700], hard: [800, 1500] },
-  jumpIn: { easy: null, normal: [1300, 3000], hard: [800, 1600] },
   // Selama belum menekan "Uh No!", bot bisa ditangkap. Bot mudah sering telat.
   ready: { easy: [2500, 7000], normal: [1200, 3500], hard: [700, 1600] },
   catch: { easy: [6000, 10_000], normal: [3500, 6000], hard: [2200, 3800] },
@@ -45,7 +44,6 @@ export function planMoves(
       const same = previous.find((plan) => plan.playerId === id && plan.kind === kind && plan.about === about);
       if (same) return [same];
       const range = DELAYS[kind][driver.level];
-      if (!range) return [];
       const at = now + range[0] + (range[1] - range[0]) * roll(seq, seat, i);
       return [{ playerId: id, kind, about, at: Math.round(at) }];
     });
@@ -60,7 +58,6 @@ function opportunities(game: GameState, playerId: string, { onlyOwnTurn }: Drive
     found.push({ kind: 'turn', about: `${game.turnNumber}/${game.drawnCardId}` });
   }
   if (onlyOwnTurn) return found;
-  if (botJumpIn(game, playerId)) found.push({ kind: 'jumpIn', about: `${game.discardPile.at(-1)!.id}` });
   for (const action of actions) if (action.type === 'catch') found.push({ kind: 'catch', about: action.targetId });
   return found;
 }
@@ -69,8 +66,6 @@ export function decide(game: GameState, { playerId, kind, about }: Plan, level: 
   switch (kind) {
     case 'turn':
       return botTurn(game, playerId, level, roll(seq, game.turn, 9));
-    case 'jumpIn':
-      return botJumpIn(game, playerId);
     case 'ready':
       return { type: 'ready', playerId };
     case 'catch':

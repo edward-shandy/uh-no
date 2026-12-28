@@ -167,16 +167,6 @@ describe('timer giliran', () => {
     expect(gameOf(resumed)).toBe(gameOf(room));
     expect(resume(room, LATE)).toBe(room);
   });
-
-  test('rebutan memulai waktu baru dan ditandai di kejadian', () => {
-    const { room } = started(3);
-    const game = gameOf(room);
-    const same = { ...game.discardPile.at(-1)!, id: 999 };
-    const players = game.players.with(1, { ...game.players[1]!, hand: [same, ...game.players[1]!.hand] });
-    const after = unwrap(playAction(withGame(room, { players }), 'id-Budi', { type: 'play', cardId: 999 }, NOW + 7000));
-    expect(after.tables[0]!.event).toEqual({ seq: 2, kind: 'play', playerId: 'id-Budi', jumpIn: true, card: same, drew: [] });
-    expect(after.tables[0]!.turnEndsAt).toBe(NOW + 7000 + TURN_MS);
-  });
 });
 
 describe('gangguan penonton', () => {

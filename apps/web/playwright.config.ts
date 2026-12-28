@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { randomAddress } from './e2e/client.ts';
 
 const PORT = 4173;
 
@@ -13,6 +14,8 @@ export default defineConfig({
     channel: 'chrome',
     // Tesnya memakai teks bahasa Indonesia. Bahasa lainnya diuji di language.spec.ts.
     storageState: { cookies: [], origins: [{ origin: `http://localhost:${PORT}`, localStorage: [{ name: 'uh-no:lang', value: 'id' }] }] },
+    // Supaya tes yang jalan bersamaan tidak dianggap satu orang yang membanjiri server.
+    extraHTTPHeaders: { 'CF-Connecting-IP': randomAddress() },
     actionTimeout: 5_000,
     trace: 'retain-on-failure',
   },

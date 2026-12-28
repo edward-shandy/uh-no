@@ -1,4 +1,4 @@
-import { canJumpIn, cardPoints, isWild, type Card, type Color } from './cards.ts';
+import { cardPoints, isWild, type Card, type Color } from './cards.ts';
 import { legalActions, type Action, type GameState, type Player } from './game.ts';
 
 /** Pikiran bot. Hanya memakai yang boleh dilihat pemain itu: tangannya, tumpukan buang, dan jumlah kartu lawan. */
@@ -26,14 +26,6 @@ export function botTurn(state: GameState, playerId: string, level: BotLevel, rol
   const score = level === 'hard' ? hardScore : normalScore;
   const ranked = plays.map((action) => ({ action, value: score(state, player, action) }));
   return ranked.reduce((best, option) => (option.value > best.value ? option : best)).action;
-}
-
-/** Kartu yang bisa dipakai menyela di luar giliran. */
-export function botJumpIn(state: GameState, playerId: string): Action | null {
-  const player = state.players.find((candidate) => candidate.id === playerId);
-  if (!player || state.winnerId !== null || state.players[state.turn] === player) return null;
-  const card = player.hand.find((candidate) => canJumpIn(candidate, state.discardPile.at(-1)!));
-  return card ? { type: 'play', playerId, cardId: card.id } : null;
 }
 
 /** Simpan kartu pilih warna, dan pilih warna yang paling banyak dipegang. */

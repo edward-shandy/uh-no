@@ -31,7 +31,7 @@ export function describeEvent(event: RoomEvent, youId: string, nameOf: (id: stri
       return mine ? say('Round started. You go first.') : say`Round started. ${who} goes first.`;
     case 'play': {
       const card = event.card ? cardName(event.card) : say('a card');
-      return [event.jumpIn && say('Jump-in!'), mine ? say`You played ${card}.` : say`${who} played ${card}.`, ...others].filter(Boolean).join(' ');
+      return [mine ? say`You played ${card}.` : say`${who} played ${card}.`, ...others].join(' ');
     }
     case 'timeout':
       if (event.drew.length > 0) return mine ? say('Time’s up, you drew 1 card.') : say`Time’s up, ${who} drew 1 card.`;
@@ -87,7 +87,7 @@ export const VOICE_TEXT: Record<VoiceState, { action: string; word: string }> = 
 /** Yang dikatakan para bot tentang cara mainnya. */
 export const BOT_LEVEL_TALK: Record<BotLevel, string> = {
   easy: say('We play any card that fits, and often forget to shout.'),
-  normal: say('We save Wild cards for tight spots, and love to jump in.'),
+  normal: say('We save Wild cards for tight spots, and catch you if you forget to shout.'),
   hard: say('We remember every card played, and rarely slip up.'),
 };
 
@@ -121,11 +121,6 @@ export const RULES: Rule[] = [
     text: say('Quickly press “Uh No!”. If you forget, others can press “Caught!” and you draw 2 cards.'),
     cards: [{ id: 0, kind: 'number', color: 'green', value: 3 }],
     shout: true,
-  },
-  {
-    title: say('Jump in.'),
-    text: say('Holding a card identical to the top card? Play it right away, even when it isn’t your turn.'),
-    cards: [{ id: 0, kind: 'number', color: 'blue', value: 4 }, { id: 1, kind: 'number', color: 'blue', value: 4 }],
   },
   {
     title: say('Collect 500 points.'),

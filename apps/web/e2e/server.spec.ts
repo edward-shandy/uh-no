@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { CLOSE, HECKLE_GAP_MS, MAX_CALL, TURN_MS } from '../src/shared/protocol.ts';
-import { RawPlayer, createRoom, nextAction } from './client.ts';
+import { RawPlayer, createRoom, nextAction, postRoom, randomAddress } from './client.ts';
 
 async function startedRoom(count: number) {
   const code = await createRoom();
@@ -186,39 +186,38 @@ test('semua orang pergi: game dijeda dan lanjut dari titik yang sama', async () 
   expect(back.view.game!.turnMsLeft).toBeGreaterThan(TURN_MS - 1000);
 });
 
-test('rebutan: hanya yang punya kartu persis sama yang bisa menyela', async () => {
-  const { players } = await startedRoom(10);
-  const host = players[0]!;
-  const step = async (player: RawPlayer, action: Parameters<RawPlayer['act']>[0]) => {
-    const seen = players.map((other) => other.received.length);
-    player.act(action);
-    await Promise.all(players.map((other, i) => other.until(() => other.received.length > seen[i]!)));
-  };
-  const outOfTurn = () => players.filter((player) => player.view.game!.turnId !== player.view.youId);
-  const jumper = () => outOfTurn().find((player) => player.view.game!.options.play.length > 0);
-
-  for (let turn = 0; !jumper(); turn++) {
-    expect(turn).toBeLessThan(3000);
-    if (host.view.game!.result) {
-      const seen = players.map((player) => player.received.length);
-      host.send({ type: 'start' });
-      await Promise.all(players.map((player, i) => player.until(() => player.received.length > seen[i]!)));
-      continue;
+test('kartu yang dibuang di luar giliran ditolak', async () => {
+  const { players } = await startedRoom(3);
+  const { turnId } = players[0]!.view.game!;
+  for (const player of players.filter(({ view }) => view.youId !== turnId)) {
+    expect(player.view.game!.options.play).toEqual([]);
+    for (const { id } of player.view.game!.hand) {
+      expect(await player.rejected(() => player.act({ type: 'play', cardId: id, color: 'red' }))).toBe('not-your-turn');
     }
-    const current = players.find((player) => player.view.youId === player.view.game!.turnId)!;
-    await step(current, nextAction(current.view));
   }
+});
 
-  const bystander = outOfTurn().find((player) => player.view.game!.options.play.length === 0)!;
-  const wrongCard = bystander.view.game!.hand[0]!.id;
-  expect(await bystander.rejected(() => bystander.act({ type: 'play', cardId: wrongCard }))).toBe('not-your-turn');
+test('satu alamat tidak bisa membuat room terus-menerus, dan situs lain ditolak', async () => {
+  const address = { 'CF-Connecting-IP': randomAddress() };
+  const statuses: number[] = [];
+  for (let i = 0; i < 45; i++) statuses.push((await postRoom(address)).status);
+  // Hitungannya dimulai lagi tiap menit, jadi pergantian menit di tengah tes meloloskan paling banyak 40.
+  expect(statuses.filter((status) => status === 201).length).toBeLessThanOrEqual(40);
+  expect(statuses).toContain(429);
+  expect((await postRoom()).status).toBe(201);
+  expect((await postRoom({ Origin: 'https://situs-lain.example' })).status).toBe(403);
+});
 
-  const winner = jumper()!;
-  const { topCard, hand, options } = winner.view.game!;
-  await step(winner, { type: 'play', cardId: options.play[0]! });
-  expect(host.view.event).toMatchObject({ kind: 'play', playerId: winner.view.youId, jumpIn: true });
-  expect({ ...host.view.game!.topCard, id: 0 }).toEqual({ ...topCard, id: 0 });
-  expect(winner.view.game!.hand).toHaveLength(hand.length - 1);
+test('yang membanjiri pesan diputus, dan yang lain tetap bisa main', async () => {
+  const { code, players } = await startedRoom(2);
+  const [host, noisy] = players as [RawPlayer, RawPlayer];
+  for (let i = 0; i < 2000; i++) noisy.send({ type: 'auto', on: i % 2 === 0 });
+  await noisy.until(() => noisy.closeCode !== null);
+  expect(noisy.closeCode).toBe(1008);
+  expect(host.received.length).toBeLessThan(250);
+  await host.until(() => host.view.players.some((player) => !player.connected));
+  const back = await RawPlayer.join(code, 'Siapa saja', noisy.identity!.token);
+  expect(back.view.youId).toBe(noisy.view.youId);
 });
 
 test('room yang tidak ada dan room penuh ditolak', async () => {

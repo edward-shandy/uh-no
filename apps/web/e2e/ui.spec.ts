@@ -100,7 +100,7 @@ test('turnamen dari HP: main di meja sendiri, tunggu meja lain, final, juara', a
   await start.click();
   await expect(host.getByText('2 teratas lolos')).toBeVisible();
   await expect(host.locator('.board3d .opponent:not(.beyond)').first()).toBeVisible();
-  await expectNoOverlap(host, ['.round > *', '.board3d .opponent:not(.beyond)', '.spot > span:last-child', '.tools', '.turn-card', '.mine']);
+  await expectNoOverlap(host, ['.round > *', '.board3d .opponent:not(.beyond)', '.spot > span:last-child', '.tools', '.pulse', '.turn-card', '.mine']);
   await expect(host.locator('.mine')).toBeInViewport({ ratio: 1 });
 
   const late = await openPhone(browser, `/${code}`);
@@ -171,7 +171,8 @@ test('sinyal hilang tanpa pamit: tersambung lagi dengan kartu yang sama', async 
   const before = await cards();
 
   signalLost = true;
-  await page.evaluate(() => dispatchEvent(new Event('online')));
+  // Pengecekan yang berulang tidak boleh menunda kesimpulan bahwa koneksinya mati.
+  await page.evaluate(() => void setInterval(() => dispatchEvent(new Event('online')), 1000));
   await expect.poll(() => connections, { timeout: 8000 }).toBe(2);
   expect(await cards()).toEqual(before);
 
@@ -224,7 +225,7 @@ async function expectNoOverlap(page: Page, selectors: string[]): Promise<void> {
 for (const count of [2, 3, 5, 8, 10]) {
   test(`meja 3D ${count} orang di HP kecil: tidak ada label yang tertimpa atau terpotong`, async ({ browser }) => {
     const { page } = await tableOf(browser, count);
-    await expectNoOverlap(page, ['.board3d .opponent:not(.beyond)', '.look-to', '.look-hint', '.spot > span:last-child', '.tools', '.turn-card', '.mine']);
+    await expectNoOverlap(page, ['.board3d .opponent:not(.beyond)', '.look-to', '.look-hint', '.spot > span:last-child', '.tools', '.pulse', '.turn-card', '.mine']);
     await expect(page.locator('.hand-card').last()).toBeInViewport({ ratio: 1 });
     const narrowest = await page.locator('.board3d .opponent-name').evaluateAll((all) => Math.min(...all.map((name) => name.clientWidth)));
     expect(narrowest).toBeGreaterThanOrEqual(28);
@@ -247,7 +248,7 @@ test('geser layar untuk menoleh ke tetangga', async ({ browser }) => {
   await expect(neighbour).not.toHaveClass(/beyond/);
   await expect(page.getByText('Geser untuk melihat sekeliling')).toHaveCount(0);
   await expect(page.locator('.board3d .opponent').first()).toHaveClass(/beyond left/);
-  await expectNoOverlap(page, ['.board3d .opponent:not(.beyond)', '.look-to', '.tools', '.turn-card', '.mine']);
+  await expectNoOverlap(page, ['.board3d .opponent:not(.beyond)', '.look-to', '.tools', '.pulse', '.turn-card', '.mine']);
 
   // Panah di keyboard sama dengan menggeser.
   for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowLeft');
@@ -271,7 +272,7 @@ test('giliran orang yang tidak terlihat dikabarkan, dan panahnya menoleh ke dia'
     await others[0]!.until(() => others[0]!.view.event!.seq !== seq);
     const { view } = others[0]!;
     const name = view.players.find(({ id }) => id === view.game!.turnId)!.name;
-    await expect(page.locator('.turn-card h2')).toHaveText(name === 'Ani' ? 'Giliranmu!' : new RegExp(`^(Giliran ${name}|Kartumu sama.*)$`));
+    await expect(page.locator('.turn-card h2')).toHaveText(name === 'Ani' ? 'Giliranmu!' : `Giliran ${name}`);
     await page.waitForTimeout(700);
   }
   await arrow.click();
@@ -333,6 +334,40 @@ for (const [speed, wait] of Object.entries({ lambat: 60, 'sangat lambat': 500 })
     await expect(page.locator('.board3d canvas')).toBeVisible();
   });
 }
+
+test('sinyal dan FPS tampil di pojok, bisa dimatikan, dan menoleh digambar di setiap frame', async ({ browser }) => {
+  const { page } = await tableOf(browser, 10);
+  const pulse = page.locator('.pulse');
+  await expect(pulse).toContainText(/\d+ ms/);
+  await page.waitForTimeout(1500);
+
+  // Menggambar hanya di setiap frame kedua membuat menoleh terasa patah-patah di perangkat secepat apa pun.
+  const { frames, drawn } = await page.evaluate(async () => {
+    const { prototype } = WebGL2RenderingContext;
+    const { drawElements } = prototype;
+    let isDrawn = false;
+    prototype.drawElements = function (...args) {
+      isDrawn = true;
+      return drawElements.apply(this, args);
+    };
+    let drawn = 0;
+    const frames = 60;
+    for (let i = 0; i < frames; i++) {
+      if (i % 5 === 0) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: i % 20 < 10 ? 'ArrowRight' : 'ArrowLeft', bubbles: true }));
+      await new Promise(requestAnimationFrame);
+      if (isDrawn) drawn++;
+      isDrawn = false;
+    }
+    return { frames, drawn };
+  });
+  expect(drawn / frames).toBeGreaterThan(0.8);
+  await expect(pulse).toContainText(/\d+ FPS/);
+  await expectNoOverlap(page, ['.board3d .opponent:not(.beyond)', '.tools', '.pulse', '.turn-card', '.mine']);
+
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('switch', { name: 'Sinyal & FPS' }).uncheck();
+  await expect(pulse).toHaveCount(0);
+});
 
 test('tanpa WebGL langsung memakai 2D', async ({ browser }) => {
   const page = await openPhone(browser, '/create');

@@ -11,7 +11,8 @@ for (const [device, viewport] of Object.entries({
     await page.setViewportSize(viewport);
     await page.goto('/');
     // Biasanya sentuhan menembus logo. Di sini tidak, supaya ketahuan kalau logonya menutupi tulisan.
-    const style = await page.addStyleTag({ content: '.home-logo { pointer-events: auto !important; }' });
+    const logo = page.locator('.home-logo');
+    await logo.evaluate((element) => (element as HTMLElement).style.setProperty('pointer-events', 'auto', 'important'));
     const hidden = await page.locator('.door').evaluateAll((doors) => doors.flatMap((door) => {
       const words = document.createRange();
       words.selectNodeContents(door.querySelector('.door-label')!);
@@ -22,7 +23,7 @@ for (const [device, viewport] of Object.entries({
       return corners.every(isSeen) ? [] : [door.textContent];
     }));
     expect(hidden).toEqual([]);
-    await style.evaluate((element) => (element as HTMLStyleElement).remove());
+    await logo.evaluate((element) => (element as HTMLElement).style.removeProperty('pointer-events'));
 
     for (const [title, path] of Object.entries(DOORS)) {
       await page.getByText(title).click();
