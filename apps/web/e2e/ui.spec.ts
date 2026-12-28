@@ -233,7 +233,6 @@ for (const count of [2, 3, 5, 8, 10]) {
 
 test('geser layar untuk menoleh ke tetangga', async ({ browser }) => {
   const { page } = await tableOf(browser, 10);
-  const out = page.locator('.board3d .opponent.beyond');
   const neighbour = page.locator('.board3d .opponent').last();
   const drag = async (by: number) => {
     await page.mouse.move(187 - by / 2, 200);
@@ -251,9 +250,8 @@ test('geser layar untuk menoleh ke tetangga', async ({ browser }) => {
   await expectNoOverlap(page, ['.board3d .opponent:not(.beyond)', '.look-to', '.tools', '.turn-card', '.mine']);
 
   // Panah di keyboard sama dengan menggeser.
-  const before = await out.count();
-  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft');
-  await expect.poll(() => out.count()).not.toBe(before);
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowLeft');
+  await expect(neighbour).toHaveClass(/beyond right/);
 });
 
 test('giliran orang yang tidak terlihat dikabarkan, dan panahnya menoleh ke dia', async ({ browser }) => {

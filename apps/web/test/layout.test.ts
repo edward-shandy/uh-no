@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AVATAR_SIZE, CARD, computeLayout, sightAt, type Frame, type Label } from '../src/client/board/layout.ts';
+import { AVATAR_SIZE, AVATAR_TOP, CARD, TABLE, computeLayout, sightAt, type Frame, type Label } from '../src/client/board/layout.ts';
 
 /** Satu satuan di meja 3D = 30 cm. */
 const CM = 30;
@@ -10,6 +10,17 @@ const SCREENS: Record<string, { frame: Frame; handCard: number }> = {
   'HP kecil': { frame: { width: 375, height: 336, left: 0, top: 12, screenWidth: 375, screenHeight: 667 }, handCard: 0.135 * 667 },
   'HP miring': { frame: { width: 844, height: 184, left: 0, top: 12, screenWidth: 844, screenHeight: 390 }, handCard: 0.18 * 390 },
 };
+
+it.each(Object.entries(SCREENS))('kamu melihat meja sambil duduk, bukan berdiri: %s', (_, { frame }) => {
+  const { camera: { position: [, eye, away], pitch, focal, center }, seats } = computeLayout(9, frame);
+  // Matamu setinggi kepala lawan yang juga duduk, dan tidak jauh di belakang tepi meja.
+  const crown = AVATAR_TOP * AVATAR_SIZE + seats[0]!.position[1];
+  expect(Math.abs(eye - crown) * CM).toBeLessThan(8);
+  expect((away - TABLE.rz) * CM).toBeLessThan(20);
+  // Tepi meja ada di depan badanmu, jadi lantai di baliknya baru terlihat di dekat atau di bawah tepi layar.
+  const down = Math.atan2(eye + 0.1, away - TABLE.rz) - pitch;
+  expect(frame.top + center.y + Math.tan(down) * focal).toBeGreaterThan(frame.screenHeight);
+});
 
 describe.each(Object.entries(SCREENS))('ukuran di meja 3D seperti aslinya: %s', (_, { frame, handCard }) => {
   it.each([1, 2, 3, 4, 5, 6, 7, 8, 9])('%i lawan', (count) => {

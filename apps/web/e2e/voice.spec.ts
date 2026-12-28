@@ -32,16 +32,15 @@ test('tiga orang saling mendengar; yang bisu tidak terdengar, dan yang keluar hi
   }
 
   await budi.getByRole('button', { name: 'Bisukan mikrofon' }).click();
-  await expect(mark(ani, 'Budi')).not.toHaveClass(TALKING);
-  // Bip-nya sekitar sekali per detik, jadi diamnya harus bertahan lebih lama dari itu.
+  // Bip-nya sekitar sekali per detik, jadi bisunya benar kalau heningnya bertahan jauh lebih lama dari itu.
+  // Bip yang sudah telanjur terkirim boleh datang belakangan.
   await ani.evaluate(() => {
-    const counter = window as unknown as { heard: number };
-    counter.heard = 0;
+    const quiet = window as unknown as { since: number };
+    quiet.since = performance.now();
     const budi = [...document.querySelectorAll('.players li')].find((item) => item.textContent!.includes('Budi'))!;
-    new MutationObserver(() => budi.querySelector('.talking') && counter.heard++).observe(budi, { subtree: true, attributes: true });
+    setInterval(() => budi.querySelector('.talking') && (quiet.since = performance.now()), 40);
   });
-  await ani.waitForTimeout(3000);
-  expect(await ani.evaluate(() => (window as unknown as { heard: number }).heard)).toBe(0);
+  await expect.poll(() => ani.evaluate(() => performance.now() - (window as unknown as { since: number }).since), { timeout: 12_000 }).toBeGreaterThan(3000);
   await expect(mark(ani, 'Cici')).toHaveClass(TALKING);
   await budi.getByRole('button', { name: 'Bunyikan mikrofon' }).click();
   await expect(mark(ani, 'Budi')).toHaveClass(TALKING);

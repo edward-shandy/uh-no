@@ -13,11 +13,13 @@ from studio import *
 from table import table
 
 SIGNS, OUT, *rest = sys.argv[sys.argv.index("--") + 1:]
-PIXELS, SAMPLES = float(rest[0]) if rest else 5120 / 280, int(rest[1]) if len(rest) > 1 else 128
+SAMPLES = int(rest[1]) if len(rest) > 1 else 80
 # Only for looking closely while drawing: turn to the right, tilt up and width of the view, all in degrees; the walls are blue then
 LOOK = [float(n) for n in rest[2].split(",")] if len(rest) > 2 else None
 view = json.load(open(os.path.join(HERE, "../src/client/board/views.json")))
 rx, rz = view["table"]["rx"], view["table"]["rz"]
+# Phones cannot always hold a picture wider than 5120 pixels
+PIXELS = float(rest[0]) if rest else 5120 / (2 * view["picture"]["side"])
 # There is room to walk around the players
 FLOOR, WALL, SIDE, FRONT = -2.5, -rz - 4.4, 10.6, 8.6
 
@@ -106,7 +108,7 @@ def window(x, width=4.2, high=4.4):
         lights = n("TexVoronoi", {"Vector": where, "Scale": 15, "Randomness": 1})
         dots = n.math("MULTIPLY", n.ramp(lights, 0.24, 0.17, 0, 1), n.ramp(up, 0.62, 0.3, 0, 1))
         warm = n.mix(n("SeparateXYZ", {0: n("TexVoronoi", {"Vector": where, "Scale": 15, "Randomness": 1}, "Color")}, "X"), "#ffb45c", "#ff6f91")
-        n.set({"Base Color": "#000000", "Roughness": 0.05, "Coat Weight": 0.6, "Emission Color": n.mix(dots, sky, warm), "Emission Strength": 0.8})
+        n.set({"Base Color": "#000000", "Roughness": 0.4, "Specular IOR Level": 0.2, "Emission Color": n.mix(dots, sky, warm), "Emission Strength": 0.8})
     with moved((x, foot, WALL)):
         sheet((0, 0, 0.03), width, high, material("city", city))
         for side in (-1, 1):

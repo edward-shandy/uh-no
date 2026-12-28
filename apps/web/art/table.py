@@ -35,12 +35,13 @@ class Ring:
 
     def sweep(self, profile, paint, closed=False, shape=None):
         """Profile points (out, y) all the way round; `shape(distance, out, y)` may raise or lower them."""
-        distance = np.linspace(0, self.length, SIDES + 1)
+        # The grain starts on the far side, and is shifted by half a board, so no joint is right in front of you
+        distance = np.linspace(-self.length / 2, self.length / 2, SIDES + 1)
         rows, uv, long = [], [], 0.0
         for i, (out, y) in enumerate(profile):
             long += math.dist(profile[i - 1], (out, y)) if i else 0
-            rows.append(self.at(distance, out, y + (shape(distance, out, y) if shape else 0)))
-            uv.append(np.stack([distance, np.full_like(distance, long)], -1))
+            rows.append(self.at(distance, out, y + (shape(distance % self.length, out, y) if shape else 0)))
+            uv.append(np.stack([distance + self.length / 16, np.full_like(distance, long)], -1))
         n, count = SIDES + 1, len(profile)
         faces = [(r * n + i, ((r + 1) % count) * n + i, ((r + 1) % count) * n + i + 1, r * n + i + 1)
                  for r in range(count if closed else count - 1) for i in range(SIDES)]
