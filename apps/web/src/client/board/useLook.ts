@@ -4,6 +4,8 @@ import type { BoardLayout } from './layout.ts';
 /** Ke mana kamu sedang menoleh. Dibaca langsung oleh kamera, supaya meja tidak dirender ulang di tiap gerakan. */
 export interface Look {
   yaw: number;
+  /** Kepalanya masih bergerak. */
+  readonly moving: boolean;
   /** Menoleh pelan-pelan ke arah ini. */
   turnTo: (yaw: number) => void;
   subscribe: (listener: () => void) => () => void;
@@ -41,6 +43,7 @@ function createLook() {
   const look = {
     yaw: 0,
     get target() { return target; },
+    get moving() { return frame !== 0; },
     turnTo(yaw: number) {
       target = Math.min(Math.max(yaw, -limit), limit);
       if (frame || target === look.yaw) return;

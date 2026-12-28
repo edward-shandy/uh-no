@@ -12,6 +12,15 @@ export function wasMoving(): boolean {
 }
 
 /**
+ * Panggil di dalam useFrame selama masih ada yang bergerak: gambar berikutnya langsung diminta.
+ * Dari luar useFrame, permintaannya selalu telat satu gambar, jadi kelancarannya tinggal setengah.
+ */
+export function keepMoving(invalidate: () => void): void {
+  moving = true;
+  invalidate();
+}
+
+/**
  * Jalankan `apply(0..1)` sekali tiap `trigger` berubah. Kanvas hanya digambar ulang selama ada
  * animasi yang jalan, jadi saat meja diam HP tidak bekerja sama sekali.
  */
@@ -41,8 +50,7 @@ export function useAnimation(
     startedAt.current ??= now;
     progress.current = Math.min(Math.max((now - startedAt.current - delay) / duration, 0), 1);
     apply(progress.current);
-    moving = true;
-    invalidate();
+    keepMoving(invalidate);
   });
 }
 

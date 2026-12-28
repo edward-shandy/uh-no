@@ -5,6 +5,7 @@ import { language, say } from '../i18n.ts';
 import { UiIcon, type IconName } from '../icons.tsx';
 import { LANGUAGES } from '../lang/languages.ts';
 import { useMuted } from '../sound/player.ts';
+import { showPulse, usePulse } from '../pulse/store.ts';
 import { Rules } from '../start/Rules.tsx';
 import { GRAPHICS_TEXT, INSTALL_STEPS } from '../text.ts';
 import type { Voice } from '../voice/voice.ts';
@@ -59,6 +60,7 @@ export function Menu(props: Props) {
 function MenuBody({ auto, voice = null, onRestart, onLeave, onClose, onOpen }: Props & { onClose: () => void; onOpen: (page: Page) => void }) {
   const [muted, setMuted] = useMuted();
   const { choice, grade } = useGraphics();
+  const { on: pulseOn } = usePulse();
   const { isFull, canFill, canInstall } = useScreen();
   const inVoice = useInVoice();
   const then = (action: () => void) => () => {
@@ -69,6 +71,7 @@ function MenuBody({ auto, voice = null, onRestart, onLeave, onClose, onOpen }: P
     <Modal title={say('Menu')} color="blue" onClose={onClose}>
       <Switch icon={muted ? 'soundOff' : 'sound'} color="red" label={say('Sound')} on={!muted} onChange={(on) => setMuted(!on)} />
       {auto && <Switch icon="robot" color="blue" label={say('Autoplay')} hint={say('A bot plays for you.')} on={auto.on} onChange={auto.set} />}
+      <Switch icon="signal" color="blue" label={say('Signal & FPS')} on={pulseOn} onChange={showPulse} />
       <button className="row" onClick={() => onOpen('language')}>
         <span className="row-icon green"><UiIcon name="globe" /></span>
         <span className="row-label">{say('Language')}</span>

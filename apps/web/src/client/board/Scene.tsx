@@ -14,7 +14,8 @@ import {
 } from './models.tsx';
 import type { Opponent } from './OpponentTag.tsx';
 import { roomGeometry, roomTexture } from './room.ts';
-import { easeOut, mix, useAnimation, wasMoving } from './useAnimation.ts';
+import { easeOut, keepMoving, mix, useAnimation, wasMoving } from './useAnimation.ts';
+import { setFps } from '../pulse/store.ts';
 import type { Look } from './useLook.ts';
 
 interface Props {
@@ -89,6 +90,9 @@ function CameraRig({ layout, look }: { layout: BoardLayout; look: Look }) {
     turn();
     return look.subscribe(turn);
   }, [camera, invalidate, layout, look]);
+  useFrame(() => {
+    if (look.moving) keepMoving(invalidate);
+  });
   return null;
 }
 
@@ -115,16 +119,35 @@ const SLOW_FRAME_MS = 45;
 /** Sekitar 11 fps: turun satu tingkat tidak akan cukup. */
 const VERY_SLOW_FRAME_MS = 90;
 
-/** Ukur kelancaran animasi, dan turunkan grafiknya kalau tersendat. */
+/** Angka FPS diperbarui tiap gerakan selama ini. Meja yang diam tidak digambar, jadi tidak ikut dihitung. */
+const FPS_MS = 800;
+/** Meja yang baru dibuka selalu tersendat sebentar, dan angkanya akan tertinggal di layar sampai ada gerakan lagi. */
+const WARM_UP_MS = 1500;
+
+/** Ukur kelancaran animasi, tampilkan, dan turunkan grafiknya kalau tersendat. */
 function SpeedCheck() {
   const last = useRef(0);
   const samples = useRef<number[]>([]);
+  const recent = useRef({ frames: 0, ms: 0 });
+  const warmAt = useRef(Infinity);
+  useEffect(() => {
+    warmAt.current = performance.now() + WARM_UP_MS;
+    return () => setFps(null);
+  }, []);
   useFrame(() => {
     const now = performance.now();
     const gap = Math.min(now - last.current, MAX_GAP_MS);
     last.current = now;
     if (!wasMoving()) return;
     samples.current.push(gap);
+    if (now > warmAt.current) {
+      recent.current.frames++;
+      recent.current.ms += gap;
+    }
+    if (recent.current.ms >= FPS_MS) {
+      setFps(Math.round((recent.current.frames * 1000) / recent.current.ms));
+      recent.current = { frames: 0, ms: 0 };
+    }
     const total = samples.current.reduce((sum, sample) => sum + sample, 0);
     if (samples.current.length < SAMPLE_FRAMES && total < SAMPLE_MS) return;
     const median = samples.current.toSorted((a, b) => a - b)[samples.current.length >> 1]!;
